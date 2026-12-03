@@ -86,6 +86,9 @@ State = {
 	AimHolding   = false,
 	AimTarget    = nil,
 	AimRec       = nil,
+	AimCamCF     = nil,
+	AimCamDist   = nil,
+	AimCamLift   = nil,
 	AimPart      = "body",
 	AimCurR      = 120,
 	Fly          = false,
@@ -613,10 +616,14 @@ bReset.MouseButton1Click:Connect(function()
 	State.AimHolding = false
 	State.AimTarget = nil
 	State.AimRec = nil
+	State.AimCamCF = nil
+	State.AimCamDist = nil
+	State.AimCamLift = nil
 	State.AimCurR = DEFAULTS.AimRadius
 	State.AimCover = false
 	State.Fly = false
 	State.FlyVert = false
+	bFlySetPos.Visible = false
 	State.FlyAdvY = 0
 	joyKnobY = 0
 	joyDragging = false
@@ -664,6 +671,9 @@ tgAim = toggle(gAim, "开启辅瞄", false, function(v)
 	State.Aim = v
 	State.AimTarget = nil
 	State.AimRec = nil
+	State.AimCamCF = nil
+	State.AimCamDist = nil
+	State.AimCamLift = nil
 	State.AimCurR = Config.AimRadius
 	aimRing.Visible = v
 	crossHolder.Visible = v
@@ -1023,14 +1033,16 @@ tgFly = toggle(flyBody, "开启飞行", false, function(v)
 end)
 nFlySpeed = speedStepper(flyBody, "速度", Config.FlySpeed,
 	function(v) Config.FlySpeed = v end)
-tgFlyVert = toggle(flyBody, "上下调整", false, function(v)
+tgFlyVert = toggle(flyBody, "高级控制", false, function(v)
 	State.FlyVert = v
 	State.FlyAdvY = 0
 	joyKnobY = 0
 	joyDragging = false
 	flyJoy.Visible = v and State.Fly
+	bFlySetPos.Visible = v
 end)
 bFlySetPos = button(flyBody, "调整按键位置", UDim2.new(1, 0, 0, 28), C.ROW)
+bFlySetPos.Visible = false
 
 bFly.MouseButton1Click:Connect(function() flyWin.Visible = true end)
 
@@ -1156,6 +1168,7 @@ bFlySetDone.MouseButton1Click:Connect(function()
 	main.Visible = true
 	flyWin.Visible = true
 	flyJoy.Visible = State.Fly and State.FlyVert
+	bFlySetPos.Visible = State.FlyVert
 	outfit.Visible = State.OutfitOpen
 end)
 
@@ -1911,7 +1924,11 @@ function smoothRing(targetR, dt)
 end
 
 function updateAim(dt)
-	if not State.Aim or aimSetLayer.Visible then return end
+	if not State.Aim or aimSetLayer.Visible then
+		State.AimCamCF = nil
+		State.AimCamDist = nil
+		return
+	end
 	local cam = workspace.CurrentCamera
 	local h = hrp()
 	if not cam or not h then return end
@@ -1926,6 +1943,8 @@ function updateAim(dt)
 	if State.AimTouch and not State.AimHolding then
 		State.AimTarget = nil
 		State.AimRec = nil
+		State.AimCamCF = nil
+		State.AimCamDist = nil
 		smoothRing(maxR * (0.97 + 0.03 * math.sin(t * 4)), dt)
 		return
 	end
@@ -1993,37 +2012,60 @@ function updateAim(dt)
 	if cur then
 		smoothRing(targetScreenRadius(cur, cam), dt)
 	else
+		State.AimCamCF = nil
+		State.AimCamDist = nil
+		State.AimCamLift = nil
 		smoothRing(maxR * (0.97 + 0.03 * math.sin(t * 4)), dt)
 	end
 end
 
 RunService:BindToRenderStep("BackLockAimCam", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	if not alive() then return end
-	if not State.Aim or aimSetLayer.Visible then return end
-	if State.AimTouch and not State.AimHolding then return end
+	if not State.Aim or aimSetLayer.Visible then
+		State.AimCamCF = nil
+		State.AimCamDist = nil
+		State.AimCamLift = nil
+		return
+	end
+	if State.AimTouch and not State.AimHolding then
+		State.AimCamCF = nil
+		State.AimCamDist = nil
+		return
+	end
 	local rec = State.AimRec
 	local cam = workspace.CurrentCamera
-	if not rec or not cam then return end
-	local cf = cam.CFrame
-	local wp = aimWorld(rec.c, rec.tH)
-	local goal = CFrame.lookAt(cf.Position, wp)
-	local alpha = math.clamp((1 - Config.AimSmooth) * Config.AimSpeed * dt, 0.01, 1)
-	cam.CFrame = cf:Lerp(goal, alpha)
 	local h = hrp()
-	if h then
-		local f = cam.CFrame.LookVector
-		local flat = Vector3.new(f.X, 0, f.Z)
-		if flat.Magnitude > 1e-3 then
-			flat = flat.Unit
-			h.CFrame = CFrame.lookAt(h.Position, h.Position + flat)
-		end
+	if not rec or not cam or not h then
+		State.AimCamCF = nil
+		State.AimCamDist = nil
+		return
+	end
+	local focus = h.Position + Vector3.new(0, 1.5, 0)
+	local wp = aimWorld(rec.c, rec.tH)
+	if State.AimCamDist == nil then
+		local rel = cam.CFrame.Position - focus
+		State.AimCamDist = math.clamp(Vector3.new(rel.X, 0, rel.Z).Magnitude, 0.6, 30)
+		State.AimCamLift = math.clamp(rel.Y, 0, 6)
+		State.AimCamCF = cam.CFrame
+	end
+	local flat = Vector3.new(wp.X - focus.X, 0, wp.Z - focus.Z)
+	if flat.Magnitude < 1e-3 then flat = Vector3.new(0, 0, 1) end
+	local camPos = focus - flat.Unit * State.AimCamDist + Vector3.new(0, State.AimCamLift, 0)
+	local desired = CFrame.lookAt(camPos, wp)
+	local alpha = math.clamp((1 - Config.AimSmooth) * Config.AimSpeed * dt, 0.01, 1)
+	State.AimCamCF = State.AimCamCF:Lerp(desired, alpha)
+	cam.CFrame = State.AimCamCF
+	local f = State.AimCamCF.LookVector
+	local f2 = Vector3.new(f.X, 0, f.Z)
+	if f2.Magnitude > 1e-3 then
+		h.CFrame = CFrame.lookAt(h.Position, h.Position + f2.Unit)
 	end
 end)
 
 function updateAutoRotate()
 	local c = char()
 	local hum = c and c:FindFirstChildOfClass("Humanoid")
-	if hum then hum.AutoRotate = not (State.Fly or State.Aim) end
+	if hum then hum.AutoRotate = not State.Aim end
 end
 
 function updateFly(dt)
@@ -2048,16 +2090,6 @@ function updateFly(dt)
 	end
 	local move = hum.MoveDirection * sp + Vector3.new(0, vert * sp, 0)
 	h.CFrame = h.CFrame + move * dt
-	if not State.Aim then
-		local cm = workspace.CurrentCamera
-		if cm then
-			local f = cm.CFrame.LookVector
-			local flat = Vector3.new(f.X, 0, f.Z)
-			if flat.Magnitude > 1e-3 then
-				h.CFrame = CFrame.lookAt(h.Position, h.Position + flat.Unit)
-			end
-		end
-	end
 	pcall(function()
 		h.AssemblyLinearVelocity = Vector3.zero
 		h.AssemblyAngularVelocity = Vector3.zero
@@ -2112,10 +2144,14 @@ shutdownFeatures = function()
 	State.AimHolding = false
 	State.AimTarget = nil
 	State.AimRec = nil
+	State.AimCamCF = nil
+	State.AimCamDist = nil
+	State.AimCamLift = nil
 	State.AimCurR = Config.AimRadius
 	State.AimCover = false
 	State.Fly = false
 	State.FlyVert = false
+	bFlySetPos.Visible = false
 	State.FlyAdvY = 0
 	joyKnobY = 0
 	joyDragging = false
