@@ -46,7 +46,6 @@ DEFAULTS = {
 	CrossThick     = 1.5,
 	CrossLen       = 6,
 	FlySpeed       = 50,
-	FlyAdvSpeed    = 50,
 }
 Config = {}
 for k, v in pairs(DEFAULTS) do Config[k] = v end
@@ -90,9 +89,10 @@ State = {
 	AimPart      = "body",
 	AimCurR      = 120,
 	Fly          = false,
-	FlyAdv       = false,
+	FlyVert      = false,
 	FlyAdvY      = 0,
 	FlyJoyPos    = nil,
+	AimCover     = false,
 }
 
 SEGMENTS   = 32
@@ -482,8 +482,7 @@ nSpeed = numberInput(gMain, "瞬移速度", Config.TeleportSpeed,
 	function(v) Config.TeleportSpeed = v end)
 
 caption(gMain, "飞行")
-bFly = button(gMain, "fly飞行", UDim2.new(1, 0, 0, 28), C.ROW)
-bFlyAdv = button(gMain, "高级fly飞行", UDim2.new(1, 0, 0, 28), C.ROW)
+bFly = button(gMain, "飞行", UDim2.new(1, 0, 0, 28), C.ROW)
 
 caption(gTarget, "目标玩家")
 tRow = row(gTarget, 96)
@@ -585,7 +584,7 @@ bReset.MouseButton1Click:Connect(function()
 	sAimD.Set(DEFAULTS.AimDist);  sAimSpeed.Set(DEFAULTS.AimSpeed)
 	sCrossSize.Set(DEFAULTS.CrossSize); sCrossThick.Set(DEFAULTS.CrossThick)
 	sCrossLen.Set(DEFAULTS.CrossLen)
-	nFlySpeed.Set(DEFAULTS.FlySpeed); nFlyAdvSpeed.Set(DEFAULTS.FlyAdvSpeed)
+	nFlySpeed.Set(DEFAULTS.FlySpeed)
 	updateCross()
 	tgNoFall.Set(true, false); tgFling.Set(true, false); tgRing.Set(true, false)
 	tgName.Set(false, false);  tgIgnore.Set(false, false)
@@ -594,7 +593,8 @@ bReset.MouseButton1Click:Connect(function()
 	tgDrawRay.Set(false, false);  tgDrawName.Set(false, false)
 	tgDrawDispName.Set(false, false); tgDrawTeam.Set(false, false)
 	tgAim.Set(false, false); tgAimTouch.Set(false, false); tgAimTeam.Set(false, false)
-	tgFly.Set(false, false); tgFlyAdv.Set(false, false)
+	tgAimCover.Set(false, false)
+	tgFly.Set(false, false); tgFlyVert.Set(false, false)
 	State.AimMode = "cross"
 	State.AimPart = "body"
 	paintMode()
@@ -614,8 +614,9 @@ bReset.MouseButton1Click:Connect(function()
 	State.AimTarget = nil
 	State.AimRec = nil
 	State.AimCurR = DEFAULTS.AimRadius
+	State.AimCover = false
 	State.Fly = false
-	State.FlyAdv = false
+	State.FlyVert = false
 	State.FlyAdvY = 0
 	joyKnobY = 0
 	joyDragging = false
@@ -625,6 +626,7 @@ bReset.MouseButton1Click:Connect(function()
 	aimSetLayer.Visible = false
 	flyJoy.Visible = false
 	flySetLayer.Visible = false
+	flyWin.Visible = false
 	clearDraw()
 	setAntiFall(true)
 	setAntiFling(true)
@@ -720,6 +722,11 @@ caption(gAimTeam, "队伍")
 tgAimTeam = toggle(gAimTeam, "队伍判定", false, function(v)
 	State.DrawTeam = v
 	if tgDrawTeam then tgDrawTeam.Set(v, false) end
+end)
+caption(gAimTeam, "判定")
+tgAimCover = toggle(gAimTeam, "掩体判断", false, function(v)
+	State.AimCover = v
+	State.AimTarget = nil
 end)
 caption(gAimTeam, "准星")
 sCrossSize = slider(gAimTeam, "准星大小", 0.4, 3, Config.CrossSize, "%.2f", function(v) Config.CrossSize = v; if updateCross then updateCross() end end)
@@ -953,12 +960,12 @@ function winDrag(w, bar)
 	UIS.InputEnded:Connect(function() d = false end)
 end
 
-function makeFlyWindow(txt, adv)
+function makeFlyWindow(txt)
 	local w = Instance.new("Frame")
-	w.Name = adv and "FlyAdvWin" or "FlyWin"
-	w.Size = UDim2.new(0, 198, 0, adv and 158 or 122)
+	w.Name = "FlyWin"
+	w.Size = UDim2.new(0, 198, 0, 158)
 	w.AnchorPoint = Vector2.new(0.5, 0.5)
-	w.Position = UDim2.new(0.5, adv and 300 or 250, 0.5, adv and 90 or -70)
+	w.Position = UDim2.new(0.5, 280, 0.5, 20)
 	w.Active = true
 	w.BackgroundColor3 = C.PANEL
 	w.Visible = false
@@ -990,7 +997,7 @@ function makeFlyWindow(txt, adv)
 	lay.Padding = UDim.new(0, 6)
 	lay.Parent = body
 	local isFold = false
-	local fullH = adv and 158 or 122
+	local fullH = 158
 	bf.MouseButton1Click:Connect(function()
 		isFold = not isFold
 		body.Visible = not isFold
@@ -1005,44 +1012,32 @@ function makeFlyWindow(txt, adv)
 	return w, body
 end
 
-flyWin, flyBody = makeFlyWindow("fly飞行", false)
-flyAdvWin, flyAdvBody = makeFlyWindow("高级fly飞行", true)
+flyWin, flyBody = makeFlyWindow("飞行")
 
 tgFly = toggle(flyBody, "开启飞行", false, function(v)
 	State.Fly = v
-	if v and State.FlyAdv then
-		State.FlyAdv = false
-		State.FlyAdvY = 0
-		joyKnobY = 0
-		tgFlyAdv.Set(false, false)
-		flyJoy.Visible = false
-	end
-end)
-nFlySpeed = speedStepper(flyBody, "速度", Config.FlySpeed,
-	function(v) Config.FlySpeed = v end)
-
-tgFlyAdv = toggle(flyAdvBody, "开启高级飞行", false, function(v)
-	State.FlyAdv = v
-	if v and State.Fly then
-		State.Fly = false
-		tgFly.Set(false, false)
-	end
 	State.FlyAdvY = 0
 	joyKnobY = 0
 	joyDragging = false
-	flyJoy.Visible = v
+	flyJoy.Visible = v and State.FlyVert
 end)
-nFlyAdvSpeed = speedStepper(flyAdvBody, "速度", Config.FlyAdvSpeed,
-	function(v) Config.FlyAdvSpeed = v end)
-bFlySetPos = button(flyAdvBody, "调整按键位置", UDim2.new(1, 0, 0, 28), C.ROW)
+nFlySpeed = speedStepper(flyBody, "速度", Config.FlySpeed,
+	function(v) Config.FlySpeed = v end)
+tgFlyVert = toggle(flyBody, "上下调整", false, function(v)
+	State.FlyVert = v
+	State.FlyAdvY = 0
+	joyKnobY = 0
+	joyDragging = false
+	flyJoy.Visible = v and State.Fly
+end)
+bFlySetPos = button(flyBody, "调整按键位置", UDim2.new(1, 0, 0, 28), C.ROW)
 
 bFly.MouseButton1Click:Connect(function() flyWin.Visible = true end)
-bFlyAdv.MouseButton1Click:Connect(function() flyAdvWin.Visible = true end)
 
 flyJoy = Instance.new("Frame")
 flyJoy.Name = "FlyJoy"
 flyJoy.AnchorPoint = Vector2.new(0.5, 0.5)
-flyJoy.Size = UDim2.new(0, 108, 0, 108)
+flyJoy.Size = UDim2.new(0, 48, 0, 170)
 flyJoy.BackgroundColor3 = C.BG
 flyJoy.BackgroundTransparency = 0.45
 flyJoy.Active = true
@@ -1059,7 +1054,7 @@ joyStroke.Parent = flyJoy
 flyJoyKnob = Instance.new("Frame")
 flyJoyKnob.AnchorPoint = Vector2.new(0.5, 0.5)
 flyJoyKnob.Position = UDim2.new(0.5, 0, 0.5, 0)
-flyJoyKnob.Size = UDim2.new(0, 48, 0, 48)
+flyJoyKnob.Size = UDim2.new(0, 40, 0, 54)
 flyJoyKnob.BackgroundColor3 = ACCENT
 flyJoyKnob.BackgroundTransparency = 0.3
 flyJoyKnob.Active = true
@@ -1068,12 +1063,24 @@ flyJoyKnob.Parent = flyJoy
 knobCorner = Instance.new("UICorner")
 knobCorner.CornerRadius = UDim.new(0.5, 0)
 knobCorner.Parent = flyJoyKnob
+local joyCap = Instance.new("Frame")
+joyCap.AnchorPoint = Vector2.new(0.5, 0.5)
+joyCap.Position = UDim2.new(0.5, 0, 0.5, 0)
+joyCap.Size = UDim2.new(0, 22, 0, 4)
+joyCap.BackgroundColor3 = Color3.fromRGB(8, 16, 24)
+joyCap.BackgroundTransparency = 0.4
+joyCap.ZIndex = 46
+joyCap.Parent = flyJoyKnob
+local capCorner = Instance.new("UICorner")
+capCorner.CornerRadius = UDim.new(0.5, 0)
+capCorner.Parent = joyCap
 
 joyKnobY = 0
 joyDragging = false
 joyStartY, joyStartKnob = 0, 0
 
 flyJoyKnob.InputBegan:Connect(function(i)
+	if not (State.Fly and State.FlyVert) then return end
 	if i.UserInputType ~= Enum.UserInputType.MouseButton1
 		and i.UserInputType ~= Enum.UserInputType.Touch then return end
 	joyDragging = true
@@ -1081,10 +1088,10 @@ flyJoyKnob.InputBegan:Connect(function(i)
 	joyStartKnob = joyKnobY
 end)
 UIS.InputChanged:Connect(function(i)
-	if not joyDragging or not State.FlyAdv then return end
+	if not joyDragging or not (State.Fly and State.FlyVert) then return end
 	if i.UserInputType ~= Enum.UserInputType.MouseMovement
 		and i.UserInputType ~= Enum.UserInputType.Touch then return end
-	joyKnobY = math.clamp(joyStartKnob + (i.Position.Y - joyStartY), -40, 40)
+	joyKnobY = math.clamp(joyStartKnob + (i.Position.Y - joyStartY), -52, 52)
 end)
 UIS.InputEnded:Connect(function() joyDragging = false end)
 
@@ -1097,7 +1104,7 @@ flySetLayer.Visible = false
 flySetLayer.Parent = gui
 flySetJoy = Instance.new("Frame")
 flySetJoy.AnchorPoint = Vector2.new(0.5, 0.5)
-flySetJoy.Size = UDim2.new(0, 108, 0, 108)
+flySetJoy.Size = UDim2.new(0, 48, 0, 170)
 flySetJoy.BackgroundColor3 = ACCENT
 flySetJoy.BackgroundTransparency = 0.65
 flySetJoy.Active = true
@@ -1133,7 +1140,6 @@ UIS.InputEnded:Connect(function() draggingFlySet = false end)
 bFlySetPos.MouseButton1Click:Connect(function()
 	main.Visible = false
 	flyWin.Visible = false
-	flyAdvWin.Visible = false
 	outfit.Visible = false
 	flyJoy.Visible = false
 	flySetLayer.Visible = true
@@ -1148,8 +1154,8 @@ end)
 bFlySetDone.MouseButton1Click:Connect(function()
 	flySetLayer.Visible = false
 	main.Visible = true
-	flyAdvWin.Visible = true
-	flyJoy.Visible = State.FlyAdv
+	flyWin.Visible = true
+	flyJoy.Visible = State.Fly and State.FlyVert
 	outfit.Visible = State.OutfitOpen
 end)
 
@@ -1162,10 +1168,10 @@ if State.FlyJoyPos then
 	setFlyJoyPos(State.FlyJoyPos)
 else
 	local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
-	setFlyJoyPos(vp and Vector2.new(vp.X * 0.88, vp.Y * 0.62) or Vector2.new(900, 500))
+	setFlyJoyPos(vp and Vector2.new(vp.X * 0.9, vp.Y * 0.6) or Vector2.new(900, 500))
 end
 
-GH ={ gMain = 300, gTarget = 140, gTune = 204, gFlags = 312, gDraw = 232, gDrawTeam = 72, gAim = 424, gAimTeam = 224 }
+GH ={ gMain = 272, gTarget = 140, gTune = 204, gFlags = 312, gDraw = 232, gDrawTeam = 72, gAim = 424, gAimTeam = 262 }
 
 function reflow(W)
 	local inner = W - 14
@@ -1927,7 +1933,31 @@ function updateAim(dt)
 	local vp = cam.ViewportSize
 	local cx, cy = vp.X / 2, vp.Y / 2
 
-	local function probe(p)
+	local function covered(wp, c)
+		if not State.AimCover then return false end
+		local ok, res = pcall(function()
+			local me = char()
+			local mh = me and me:FindFirstChild("HumanoidRootPart")
+			if not mh then return false end
+			local origin = mh.Position + Vector3.new(0, 1.5, 0)
+			local dir = wp - origin
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			local excl = {}
+			if me then table.insert(excl, me) end
+			if c then table.insert(excl, c) end
+			params.FilterDescendantsInstances = excl
+			params.IgnoreWater = true
+			local hit = workspace:Raycast(origin, dir, params)
+			if hit then
+				return (hit.Position - origin).Magnitude < dir.Magnitude - 0.6
+			end
+			return false
+		end)
+		return ok and res == true
+	end
+
+	local function probe(p, sticky)
 		if not p or p == LP or p.Parent ~= Players or skipDraw(p) then return nil end
 		local c = p.Character
 		local tH = c and c:FindFirstChild("HumanoidRootPart")
@@ -1938,11 +1968,12 @@ function updateAim(dt)
 		local sp, vis = cam:WorldToViewportPoint(wp)
 		if not vis or sp.Z <= 0 then return nil end
 		local d2 = math.sqrt((sp.X - cx) ^ 2 + (sp.Y - cy) ^ 2)
-		if d2 > Config.AimRadius then return nil end
+		if not sticky and d2 > Config.AimRadius then return nil end
+		if covered(wp, c) then return nil end
 		return { p = p, c = c, tH = tH, wp = wp, d2 = d2, d3 = d3 }
 	end
 
-	local cur = probe(State.AimTarget)
+	local cur = probe(State.AimTarget, State.AimTarget ~= nil)
 	if not cur then
 		State.AimTarget = nil
 		local bestKey = math.huge
@@ -1961,14 +1992,6 @@ function updateAim(dt)
 
 	if cur then
 		smoothRing(targetScreenRadius(cur, cam), dt)
-		local cf = h.CFrame
-		local pos = cur.tH.Position
-		local dir = Vector3.new(pos.X - cf.Position.X, 0, pos.Z - cf.Position.Z)
-		if dir.Magnitude > 0.01 then
-			local goal = CFrame.lookAt(cf.Position, Vector3.new(pos.X, cf.Position.Y, pos.Z))
-			local alpha = math.clamp((1 - Config.AimSmooth) * Config.AimSpeed * dt, 0.01, 1)
-			h.CFrame = cf:Lerp(goal, alpha)
-		end
 	else
 		smoothRing(maxR * (0.97 + 0.03 * math.sin(t * 4)), dt)
 	end
@@ -1986,30 +2009,55 @@ RunService:BindToRenderStep("BackLockAimCam", Enum.RenderPriority.Camera.Value +
 	local goal = CFrame.lookAt(cf.Position, wp)
 	local alpha = math.clamp((1 - Config.AimSmooth) * Config.AimSpeed * dt, 0.01, 1)
 	cam.CFrame = cf:Lerp(goal, alpha)
+	local h = hrp()
+	if h then
+		local f = cam.CFrame.LookVector
+		local flat = Vector3.new(f.X, 0, f.Z)
+		if flat.Magnitude > 1e-3 then
+			flat = flat.Unit
+			h.CFrame = CFrame.lookAt(h.Position, h.Position + flat)
+		end
+	end
 end)
+
+function updateAutoRotate()
+	local c = char()
+	local hum = c and c:FindFirstChildOfClass("Humanoid")
+	if hum then hum.AutoRotate = not (State.Fly or State.Aim) end
+end
 
 function updateFly(dt)
 	if not joyDragging then
 		joyKnobY = joyKnobY * (1 - math.clamp(dt * 12, 0, 1))
 	end
 	flyJoyKnob.Position = UDim2.new(0.5, 0, 0.5, joyKnobY)
-	State.FlyAdvY = -joyKnobY / 40
+	State.FlyAdvY = -joyKnobY / 52
 
 	if flySetLayer.Visible then return end
-	if not (State.Fly or State.FlyAdv) then return end
+	if not State.Fly then return end
 	local h = hrp()
 	local c = char()
 	local hum = c and c:FindFirstChildOfClass("Humanoid")
 	if not h or not hum then return end
-	local sp = State.FlyAdv and Config.FlyAdvSpeed or Config.FlySpeed
+	local sp = Config.FlySpeed
 	local vert = 0
-	if State.FlyAdv then
+	if State.FlyVert then
 		vert = State.FlyAdvY
 	elseif hum.Jump then
 		vert = 1
 	end
 	local move = hum.MoveDirection * sp + Vector3.new(0, vert * sp, 0)
 	h.CFrame = h.CFrame + move * dt
+	if not State.Aim then
+		local cm = workspace.CurrentCamera
+		if cm then
+			local f = cm.CFrame.LookVector
+			local flat = Vector3.new(f.X, 0, f.Z)
+			if flat.Magnitude > 1e-3 then
+				h.CFrame = CFrame.lookAt(h.Position, h.Position + flat.Unit)
+			end
+		end
+	end
 	pcall(function()
 		h.AssemblyLinearVelocity = Vector3.zero
 		h.AssemblyAngularVelocity = Vector3.zero
@@ -2019,6 +2067,7 @@ end
 
 RunService.RenderStepped:Connect(function(dt)
 	if not alive() then return end
+	updateAutoRotate()
 	updateRing(dt)
 	updateMove(dt)
 	updateDraw(dt)
@@ -2064,8 +2113,9 @@ shutdownFeatures = function()
 	State.AimTarget = nil
 	State.AimRec = nil
 	State.AimCurR = Config.AimRadius
+	State.AimCover = false
 	State.Fly = false
-	State.FlyAdv = false
+	State.FlyVert = false
 	State.FlyAdvY = 0
 	joyKnobY = 0
 	joyDragging = false
@@ -2083,8 +2133,9 @@ shutdownFeatures = function()
 	tgAim.Set(false, false)
 	tgAimTouch.Set(false, false)
 	tgAimTeam.Set(false, false)
+	tgAimCover.Set(false, false)
 	tgFly.Set(false, false)
-	tgFlyAdv.Set(false, false)
+	tgFlyVert.Set(false, false)
 
 	setAntiFall(false)
 	setAntiFling(false)
@@ -2096,7 +2147,6 @@ shutdownFeatures = function()
 	flyJoy.Visible = false
 	flySetLayer.Visible = false
 	flyWin.Visible = false
-	flyAdvWin.Visible = false
 	destroyRing()
 	purgeSoulRings()
 	clearDraw()
