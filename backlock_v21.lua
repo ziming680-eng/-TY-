@@ -1446,12 +1446,8 @@ do
 	local Players = game:GetService("Players")
 	local RunService = game:GetService("RunService")
 	local lp = Players.LocalPlayer
-	GOD = { conns = {}, charConns = {}, meta = nil, origCC = {}, hooked = false }
-	local canHook = (type(hookfunction) == "function"
-		and type(getrawmetatable) == "function"
-		and type(setreadonly) == "function"
-		and type(newcclosure) == "function"
-		and type(getnamecallmethod) == "function")
+	GOD = { conns = {}, charConns = {}, origCC = {}, hooked = false, ncTimer = 0 }
+	local canHook = (type(hookfunction) == "function")
 
 	restoreStates = function()
 		if State.NoFallDamage or State.AntiFling then return end
@@ -1466,21 +1462,13 @@ do
 		end)
 	end
 
-	local function unpatchMeta()
-		local m = GOD.meta
-		if not m or not m.patched then return end
-		pcall(function()
-			setreadonly(m.mt, false)
-			m.mt.__namecall = m.oldNamecall
-			m.mt.__newindex = m.oldIndex
-			setreadonly(m.mt, true)
-		end)
-		m.patched = false
-	end
-
 	local function applyGodMode(character)
-		local humanoid = character:WaitForChild("Humanoid")
-		local rootPart = character:WaitForChild("HumanoidRootPart")
+		if not character or not character.Parent then return end
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+			or character:WaitForChild("Humanoid", 5)
+		local rootPart = character:FindFirstChild("HumanoidRootPart")
+			or character:WaitForChild("HumanoidRootPart", 5)
+		if not humanoid or not rootPart then return end
 		pcall(function()
 			humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
 			humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
@@ -1491,46 +1479,17 @@ do
 		if canHook and not GOD.hooked then
 			GOD.hooked = true
 			pcall(function()
-				hookfunction(humanoid.TakeDamage, function(self, amount) return nil end)
+				local fn = function(self, amount) return nil end
+				if type(newcclosure) == "function" then fn = newcclosure(fn) end
+				hookfunction(humanoid.TakeDamage, fn)
 			end)
 		end
 
-		if canHook and not (GOD.meta and GOD.meta.patched) then
-			pcall(function()
-				local mt = getrawmetatable(game)
-				local oldNamecall = mt.__namecall
-				local oldIndex = mt.__newindex
-				local hasIndex = type(oldIndex) == "function"
-				if type(oldNamecall) ~= "function" then return end
-				setreadonly(mt, false)
-				mt.__namecall = newcclosure(function(self, ...)
-					local method = getnamecallmethod()
-					local me = lp.Character
-					local hh = me and me:FindFirstChildOfClass("Humanoid")
-					if hh and self == hh and (method == "TakeDamage" or method == "SetState") then
-						return nil
-					end
-					return oldNamecall(self, ...)
-				end)
-				mt.__newindex = newcclosure(function(self, key, value)
-					local me = lp.Character
-					local hh = me and me:FindFirstChildOfClass("Humanoid")
-					if hh and self == hh and key == "Health" then
-						if value < hh.MaxHealth then return end
-					end
-					if hasIndex then return oldIndex(self, key, value) end
-					return rawset(self, key, value)
-				end)
-				setreadonly(mt, true)
-				GOD.meta = { mt = mt, oldNamecall = oldNamecall, oldIndex = oldIndex, patched = true }
-			end)
-		end
-
-		local velocityConn = RunService.Heartbeat:Connect(function()
+		local velocityConn = RunService.Heartbeat:Connect(function(dt)
 			if not alive() then return end
 			if not rootPart or not rootPart.Parent then return end
-			if humanoid.Health < humanoid.MaxHealth then
-				humanoid.Health = humanoid.MaxHealth
+			if humanoid and humanoid.Parent and humanoid.Health < humanoid.MaxHealth then
+				pcall(function() humanoid.Health = humanoid.MaxHealth end)
 			end
 			if State.Fly then return end
 			local vel = rootPart.AssemblyLinearVelocity
@@ -1538,6 +1497,9 @@ do
 				rootPart.AssemblyLinearVelocity = Vector3.new(vel.X * 0.1, vel.Y * 0.1, vel.Z * 0.1)
 			end
 			rootPart.AssemblyAngularVelocity = Vector3.zero
+			GOD.ncTimer = GOD.ncTimer + (dt or 0.016)
+			if GOD.ncTimer < 0.15 then return end
+			GOD.ncTimer = 0
 			for _, part in ipairs(character:GetDescendants()) do
 				if part:IsA("BasePart") and part.CanCollide and part.Name ~= "HumanoidRootPart" then
 					if GOD.origCC[part] == nil then GOD.origCC[part] = true end
@@ -1558,7 +1520,6 @@ do
 		GOD.conns = {}
 		GOD.charConns = {}
 		if not on then
-			unpatchMeta()
 			for p, v in pairs(GOD.origCC) do
 				pcall(function() if p and p.Parent then p.CanCollide = v end end)
 			end
@@ -1566,15 +1527,20 @@ do
 			restoreStates()
 			return
 		end
-		if lp.Character then pcall(function() applyGodMode(lp.Character) end) end
+		GOD.ncTimer = 0
+		if lp.Character then
+			task.spawn(function() pcall(function() applyGodMode(lp.Character) end) end)
+		end
 	end
 
 	GODCh = lp.CharacterAdded:Connect(function(c)
-		if State.NoFallDamage then pcall(function() applyGodMode(c) end) end
+		if State.NoFallDamage then
+			task.spawn(function() pcall(function() applyGodMode(c) end) end)
+		end
 	end)
 
 	if State.NoFallDamage and lp.Character then
-		pcall(function() applyGodMode(lp.Character) end)
+		task.spawn(function() pcall(function() applyGodMode(lp.Character) end) end)
 	end
 end
 
@@ -1884,18 +1850,16 @@ do
 	local function spawnWalkers()
 		FLY.walkGen = FLY.walkGen + 1
 		local myGen = FLY.walkGen
-		for i = 1, FLY.speeds do
-			task.spawn(function()
-				local hb = RunService.Heartbeat
-				local c = lp.Character
-				local h = c and c:FindFirstChildOfClass("Humanoid")
-				while FLY.on and FLY.walkGen == myGen and c and h and h.Parent and hb:Wait() do
-					if h.MoveDirection.Magnitude > 0 then
-						pcall(function() c:TranslateBy(h.MoveDirection) end)
-					end
+		task.spawn(function()
+			local hb = RunService.Heartbeat
+			local c = lp.Character
+			local h = c and c:FindFirstChildOfClass("Humanoid")
+			while FLY.on and FLY.walkGen == myGen and c and h and h.Parent and hb:Wait() do
+				if h.MoveDirection.Magnitude > 0 then
+					pcall(function() c:TranslateBy(h.MoveDirection * FLY.speeds) end)
 				end
-			end)
-		end
+			end
+		end)
 	end
 
 	local function startMoverLoop()
