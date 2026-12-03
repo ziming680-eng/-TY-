@@ -45,7 +45,7 @@ DEFAULTS = {
 	CrossSize      = 1,
 	CrossThick     = 1.5,
 	CrossLen       = 6,
-	FlySpeed       = 50,
+	FlySpeed       = 1,
 }
 Config = {}
 for k, v in pairs(DEFAULTS) do Config[k] = v end
@@ -92,6 +92,7 @@ State = {
 	AimPart      = "body",
 	AimCurR      = 120,
 	Fly          = false,
+	FlyAdvOpt    = false,
 	FlyVert      = false,
 	FlyAdvY      = 0,
 	FlyJoyPos    = nil,
@@ -486,6 +487,23 @@ nSpeed = numberInput(gMain, "瞬移速度", Config.TeleportSpeed,
 
 caption(gMain, "飞行")
 bFly = button(gMain, "飞行", UDim2.new(1, 0, 0, 28), C.ROW)
+tgFlyAdvOpt = toggle(gMain, "高级飞行", false, function(v)
+	State.FlyAdvOpt = v
+	tgFlyVert.Frame.Visible = v
+	bFlySetPos.Visible = v
+	if not v then
+		State.FlyVert = false
+		State.FlyAdvY = 0
+		joyKnobY = 0
+		joyDragging = false
+		tgFlyVert.Set(false, false)
+		flyJoy.Visible = false
+	end
+	flyWin:SetAttribute("FullH", v and 158 or 96)
+	if flyWin.Size.Y.Offset > 30 then
+		flyWin.Size = UDim2.new(0, 198, 0, v and 158 or 96)
+	end
+end)
 
 caption(gTarget, "目标玩家")
 tRow = row(gTarget, 96)
@@ -598,6 +616,8 @@ bReset.MouseButton1Click:Connect(function()
 	tgAim.Set(false, false); tgAimTouch.Set(false, false); tgAimTeam.Set(false, false)
 	tgAimCover.Set(false, false)
 	tgFly.Set(false, false); tgFlyVert.Set(false, false)
+	tgFlyAdvOpt.Set(false, false)
+	if stopFly then stopFly() end
 	State.AimMode = "cross"
 	State.AimPart = "body"
 	paintMode()
@@ -622,8 +642,12 @@ bReset.MouseButton1Click:Connect(function()
 	State.AimCurR = DEFAULTS.AimRadius
 	State.AimCover = false
 	State.Fly = false
+	State.FlyAdvOpt = false
 	State.FlyVert = false
+	tgFlyVert.Frame.Visible = false
 	bFlySetPos.Visible = false
+	flyWin:SetAttribute("FullH", 96)
+	if flyWin.Size.Y.Offset > 30 then flyWin.Size = UDim2.new(0, 198, 0, 96) end
 	State.FlyAdvY = 0
 	joyKnobY = 0
 	joyDragging = false
@@ -896,6 +920,11 @@ UIS.InputEnded:Connect(function(i)
 	if i.UserInputType == Enum.UserInputType.MouseButton1
 		or i.UserInputType == Enum.UserInputType.Touch then
 		State.AimHolding = false
+		State.AimTarget = nil
+		State.AimRec = nil
+		State.AimCamCF = nil
+		State.AimCamDist = nil
+		State.AimCamLift = nil
 	end
 end)
 
@@ -931,13 +960,13 @@ function speedStepper(parent, cap, default, onChange)
 	local function apply(v, fire)
 		local n = tonumber(v)
 		if not n then n = val end
-		val = math.clamp(n, 0, 100000)
+		val = math.clamp(n, 1, 100000)
 		box.Text = tostring(val)
 		if fire and onChange then onChange(val) end
 	end
 	box.FocusLost:Connect(function() apply(box.Text, true) end)
-	minus.MouseButton1Click:Connect(function() apply(val - 10, true) end)
-	plus.MouseButton1Click:Connect(function() apply(val + 10, true) end)
+	minus.MouseButton1Click:Connect(function() apply(val - 1, true) end)
+	plus.MouseButton1Click:Connect(function() apply(val + 1, true) end)
 	apply(default, false)
 	return { Set = function(v) apply(v, true) end, Get = function() return val end }
 end
@@ -1011,10 +1040,11 @@ function makeFlyWindow(txt)
 	bf.MouseButton1Click:Connect(function()
 		isFold = not isFold
 		body.Visible = not isFold
-		local delta = (fullH - 30) / 2 * (isFold and -1 or 1)
+		local curH = tonumber(w:GetAttribute("FullH")) or fullH
+		local delta = (curH - 30) / 2 * (isFold and -1 or 1)
 		w.Position = UDim2.new(w.Position.X.Scale, w.Position.X.Offset,
 			w.Position.Y.Scale, w.Position.Y.Offset + delta)
-		w.Size = UDim2.new(0, 198, 0, isFold and 30 or fullH)
+		w.Size = UDim2.new(0, 198, 0, isFold and 30 or curH)
 		bf.Text = isFold and "+" or "—"
 	end)
 	bc.MouseButton1Click:Connect(function() w.Visible = false end)
@@ -1029,20 +1059,30 @@ tgFly = toggle(flyBody, "开启飞行", false, function(v)
 	State.FlyAdvY = 0
 	joyKnobY = 0
 	joyDragging = false
-	flyJoy.Visible = v and State.FlyVert
+	flyJoy.Visible = v and State.FlyVert and State.FlyAdvOpt
+	if v then
+		if startFly then startFly() end
+	else
+		if stopFly then stopFly() end
+	end
 end)
 nFlySpeed = speedStepper(flyBody, "速度", Config.FlySpeed,
-	function(v) Config.FlySpeed = v end)
-tgFlyVert = toggle(flyBody, "高级控制", false, function(v)
+	function(v)
+		Config.FlySpeed = v
+		if setFlySpeeds then setFlySpeeds(v) end
+	end)
+tgFlyVert = toggle(flyBody, "上下调整", false, function(v)
 	State.FlyVert = v
 	State.FlyAdvY = 0
 	joyKnobY = 0
 	joyDragging = false
-	flyJoy.Visible = v and State.Fly
-	bFlySetPos.Visible = v
+	flyJoy.Visible = v and State.Fly and State.FlyAdvOpt
 end)
+tgFlyVert.Frame.Visible = false
 bFlySetPos = button(flyBody, "调整按键位置", UDim2.new(1, 0, 0, 28), C.ROW)
 bFlySetPos.Visible = false
+flyWin:SetAttribute("FullH", 96)
+flyWin.Size = UDim2.new(0, 198, 0, 96)
 
 bFly.MouseButton1Click:Connect(function() flyWin.Visible = true end)
 
@@ -1167,8 +1207,8 @@ bFlySetDone.MouseButton1Click:Connect(function()
 	flySetLayer.Visible = false
 	main.Visible = true
 	flyWin.Visible = true
-	flyJoy.Visible = State.Fly and State.FlyVert
-	bFlySetPos.Visible = State.FlyVert
+	flyJoy.Visible = State.Fly and State.FlyVert and State.FlyAdvOpt
+	bFlySetPos.Visible = State.FlyAdvOpt
 	outfit.Visible = State.OutfitOpen
 end)
 
@@ -1184,7 +1224,7 @@ else
 	setFlyJoyPos(vp and Vector2.new(vp.X * 0.9, vp.Y * 0.6) or Vector2.new(900, 500))
 end
 
-GH ={ gMain = 272, gTarget = 140, gTune = 204, gFlags = 312, gDraw = 232, gDrawTeam = 72, gAim = 424, gAimTeam = 262 }
+GH ={ gMain = 312, gTarget = 140, gTune = 204, gFlags = 312, gDraw = 232, gDrawTeam = 72, gAim = 424, gAimTeam = 262 }
 
 function reflow(W)
 	local inner = W - 14
@@ -1402,203 +1442,551 @@ end)
 
 applySize()
 
-Players = game:GetService("Players")
-RunService = game:GetService("RunService")
+do
+	local Players = game:GetService("Players")
+	local RunService = game:GetService("RunService")
+	local lp = Players.LocalPlayer
+	GOD = { conns = {}, charConns = {}, meta = nil, origCC = {}, hooked = false }
+	local canHook = (type(hookfunction) == "function"
+		and type(getrawmetatable) == "function"
+		and type(setreadonly) == "function"
+		and type(newcclosure) == "function"
+		and type(getnamecallmethod) == "function")
 
-lp = Players.LocalPlayer
-hb = RunService.Heartbeat
-rsd = RunService.RenderStepped
-z = Vector3.zero
-antiFallConns = {}
+	restoreStates = function()
+		if State.NoFallDamage or State.AntiFling then return end
+		local c = lp.Character
+		local h = c and c:FindFirstChildOfClass("Humanoid")
+		if not h then return end
+		pcall(function()
+			h:SetStateEnabled(Enum.HumanoidStateType.Dead, true)
+			h:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true)
+			h:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, true)
+			h:SetStateEnabled(Enum.HumanoidStateType.PlatformStanding, true)
+		end)
+	end
 
-function applyAntiFall(character)
-    if not character then return end
-    local humanoidRootPart = character:WaitForChild("HumanoidRootPart", 5)
-    if not humanoidRootPart then return end
+	local function unpatchMeta()
+		local m = GOD.meta
+		if not m or not m.patched then return end
+		pcall(function()
+			setreadonly(m.mt, false)
+			m.mt.__namecall = m.oldNamecall
+			m.mt.__newindex = m.oldIndex
+			setreadonly(m.mt, true)
+		end)
+		m.patched = false
+	end
 
-    local conn = hb:Connect(function()
-        if not alive() then return end
-        if not humanoidRootPart or not humanoidRootPart.Parent then return end
-        local velocity = humanoidRootPart.AssemblyLinearVelocity
-        humanoidRootPart.AssemblyLinearVelocity = z
-        rsd:Wait()
-        humanoidRootPart.AssemblyLinearVelocity = velocity
-    end)
-    table.insert(antiFallConns, conn)
-end
+	local function applyGodMode(character)
+		local humanoid = character:WaitForChild("Humanoid")
+		local rootPart = character:WaitForChild("HumanoidRootPart")
+		pcall(function()
+			humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+			humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+			humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+			humanoid:SetStateEnabled(Enum.HumanoidStateType.PlatformStanding, false)
+		end)
 
-if lp.Character then
-    applyAntiFall(lp.Character)
-end
+		if canHook and not GOD.hooked then
+			GOD.hooked = true
+			pcall(function()
+				hookfunction(humanoid.TakeDamage, function(self, amount) return nil end)
+			end)
+		end
 
-lp.CharacterAdded:Connect(function(character)
-    if State.NoFallDamage then applyAntiFall(character) end
-end)
+		if canHook and not (GOD.meta and GOD.meta.patched) then
+			pcall(function()
+				local mt = getrawmetatable(game)
+				local oldNamecall = mt.__namecall
+				local oldIndex = mt.__newindex
+				local hasIndex = type(oldIndex) == "function"
+				if type(oldNamecall) ~= "function" then return end
+				setreadonly(mt, false)
+				mt.__namecall = newcclosure(function(self, ...)
+					local method = getnamecallmethod()
+					local me = lp.Character
+					local hh = me and me:FindFirstChildOfClass("Humanoid")
+					if hh and self == hh and (method == "TakeDamage" or method == "SetState") then
+						return nil
+					end
+					return oldNamecall(self, ...)
+				end)
+				mt.__newindex = newcclosure(function(self, key, value)
+					local me = lp.Character
+					local hh = me and me:FindFirstChildOfClass("Humanoid")
+					if hh and self == hh and key == "Health" then
+						if value < hh.MaxHealth then return end
+					end
+					if hasIndex then return oldIndex(self, key, value) end
+					return rawset(self, key, value)
+				end)
+				setreadonly(mt, true)
+				GOD.meta = { mt = mt, oldNamecall = oldNamecall, oldIndex = oldIndex, patched = true }
+			end)
+		end
 
-setAntiFall = function(on)
-    for _, c in ipairs(antiFallConns) do
-        pcall(function() c:Disconnect() end)
-    end
-    antiFallConns = {}
-    if on and lp.Character then applyAntiFall(lp.Character) end
+		local velocityConn = RunService.Heartbeat:Connect(function()
+			if not alive() then return end
+			if not rootPart or not rootPart.Parent then return end
+			if humanoid.Health < humanoid.MaxHealth then
+				humanoid.Health = humanoid.MaxHealth
+			end
+			if State.Fly then return end
+			local vel = rootPart.AssemblyLinearVelocity
+			if vel.Magnitude > 300 then
+				rootPart.AssemblyLinearVelocity = Vector3.new(vel.X * 0.1, vel.Y * 0.1, vel.Z * 0.1)
+			end
+			rootPart.AssemblyAngularVelocity = Vector3.zero
+			for _, part in ipairs(character:GetDescendants()) do
+				if part:IsA("BasePart") and part.CanCollide and part.Name ~= "HumanoidRootPart" then
+					if GOD.origCC[part] == nil then GOD.origCC[part] = true end
+					part.CanCollide = false
+				end
+			end
+		end)
+		table.insert(GOD.conns, velocityConn)
+		local ac = character.AncestryChanged:Connect(function(_, parent)
+			if not parent then pcall(function() velocityConn:Disconnect() end) end
+		end)
+		table.insert(GOD.charConns, ac)
+	end
+
+	setAntiFall = function(on)
+		for _, c in ipairs(GOD.conns) do pcall(function() c:Disconnect() end) end
+		for _, c in ipairs(GOD.charConns) do pcall(function() c:Disconnect() end) end
+		GOD.conns = {}
+		GOD.charConns = {}
+		if not on then
+			unpatchMeta()
+			for p, v in pairs(GOD.origCC) do
+				pcall(function() if p and p.Parent then p.CanCollide = v end end)
+			end
+			GOD.origCC = {}
+			restoreStates()
+			return
+		end
+		if lp.Character then pcall(function() applyGodMode(lp.Character) end) end
+	end
+
+	GODCh = lp.CharacterAdded:Connect(function(c)
+		if State.NoFallDamage then pcall(function() applyGodMode(c) end) end
+	end)
+
+	if State.NoFallDamage and lp.Character then
+		pcall(function() applyGodMode(lp.Character) end)
+	end
 end
 
 do
-local Players     = game:GetService("Players")
-local RunService  = game:GetService("RunService")
-local LocalPlayer = Players.LocalPlayer
+	local Players = game:GetService("Players")
+	local RunService = game:GetService("RunService")
+	local LocalPlayer = Players.LocalPlayer
+	AF = { on = true, lastCF = nil, graceUntil = 0, pinUntil = 0, pinned = false, cleanTimer = 0 }
+	local CFG = {
+		MaxSpeed = 420, Margin = 8, SpinLimit = 40, PinTime = 0.2,
+		CleanInterval = 0.4, SpawnGrace = 1.0, TeleportGrace = 0.5,
+	}
+	local MOVERS = {
+		"BodyVelocity", "BodyAngularVelocity", "BodyPosition", "BodyGyro",
+		"BodyForce", "VectorForce", "Torque", "LinearVelocity",
+		"AngularVelocity", "AlignPosition", "AlignOrientation", "LineForce",
+	}
+	local char, hum, hrp
+	local baseSpeed, baseJumpPower, baseJumpHeight
 
-local CFG = {
-    MaxSpeed        = 600,
-    FlingSpeed      = 400,
-    MaxStepDistance = 25,
-    Rollback        = true,
-    LockHumanoid    = true,
-    CleanInterval   = 0.4,
-    SpawnGrace      = 1.0,
-    TeleportGrace   = 0.5,
-}
+	local function isMover(o)
+		for _, n in ipairs(MOVERS) do
+			if o:IsA(n) then return true end
+		end
+		return false
+	end
 
-local MOVERS = {
-    "BodyVelocity", "BodyAngularVelocity", "BodyPosition", "BodyGyro",
-    "BodyForce", "VectorForce", "Torque", "LinearVelocity",
-    "AngularVelocity", "AlignPosition", "AlignOrientation", "LineForce",
-}
+	local function cleanCharacter()
+		if not (char and char.Parent and hrp and hrp.Parent) then return end
+		if os.clock() < AF.graceUntil then return end
+		for _, o in ipairs(char:GetDescendants()) do
+			local ok, kill = pcall(function()
+				if isMover(o) then return true end
+				if o:IsA("Weld") or o:IsA("WeldConstraint") or o:IsA("Motor6D") then
+					local a, b = o.Part0, o.Part1
+					if not (a and b and a:IsDescendantOf(char) and b:IsDescendantOf(char)) then
+						return true
+					end
+				elseif o:IsA("Constraint") then
+					local a = o.Attachment0 and o.Attachment0.Parent
+					local b = o.Attachment1 and o.Attachment1.Parent
+					if not (a and b and a:IsDescendantOf(char) and b:IsDescendantOf(char)) then
+						return true
+					end
+				end
+				if o:IsA("BasePart") and o ~= hrp and o.Anchored then
+					o.Anchored = false
+				end
+				return false
+			end)
+			if ok and kill then pcall(function() o:Destroy() end) end
+		end
+	end
 
-local char, hum, hrp
-local lastPos
-local graceUntil = 0
-local cleanTimer = 0
-local baseSpeed, baseJumpPower, baseJumpHeight
-local antiFlingOn = true
+	local function upright()
+		local look = hrp.CFrame.LookVector
+		local flat = Vector3.new(look.X, 0, look.Z)
+		if flat.Magnitude < 0.05 then
+			flat = Vector3.new(0, 0, -1)
+		else
+			flat = flat.Unit
+		end
+		hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + flat)
+	end
 
-local function isMover(o)
-    for _, n in ipairs(MOVERS) do
-        if o:IsA(n) then return true end
-    end
-    return false
+	local function releasePin()
+		if AF.pinned and hrp and hrp.Parent then
+			pcall(function() hrp.Anchored = false end)
+		end
+		AF.pinned = false
+		if hrp and hrp.Parent then AF.lastCF = hrp.CFrame end
+	end
+
+	local pre = nil
+	pcall(function() pre = RunService.PreSimulation end)
+	if pre then
+		AF.pre = pre:Connect(function(dt)
+			if not alive() or not AF.on then return end
+			if not (char and char.Parent and hrp and hrp.Parent) then return end
+			if State.Fly then releasePin(); return end
+			local now = os.clock()
+			if AF.pinned and now >= AF.pinUntil then
+				pcall(function() hrp.Anchored = false end)
+				AF.pinned = false
+			end
+			if hum and hum.Parent then
+				if hum.WalkSpeed ~= baseSpeed then hum.WalkSpeed = baseSpeed end
+				if hum.JumpPower ~= baseJumpPower then hum.JumpPower = baseJumpPower end
+				if hum.JumpHeight ~= baseJumpHeight then hum.JumpHeight = baseJumpHeight end
+				if hum.PlatformStand then hum.PlatformStand = false end
+			end
+			if not hrp.Anchored then
+				local av = hrp.AssemblyAngularVelocity
+				if av.Magnitude > CFG.SpinLimit then
+					pcall(function()
+						hrp.AssemblyAngularVelocity = Vector3.zero
+						hrp.RotVelocity = Vector3.zero
+					end)
+				end
+				if hrp.AssemblyLinearVelocity.Magnitude > CFG.MaxSpeed then
+					pcall(function()
+						hrp.AssemblyLinearVelocity = Vector3.zero
+						hrp.Velocity = Vector3.zero
+					end)
+				end
+			end
+		end)
+	end
+
+	local stepped = nil
+	pcall(function() stepped = RunService.Stepped end)
+	if stepped then
+		AF.step = stepped:Connect(function(t, dt)
+			if not alive() or not AF.on then return end
+			if not (char and char.Parent and hrp and hrp.Parent) then return end
+			if State.Fly then AF.lastCF = hrp.CFrame; return end
+			local now = os.clock()
+			AF.cleanTimer = AF.cleanTimer + dt
+			if AF.cleanTimer >= CFG.CleanInterval then
+				AF.cleanTimer = 0
+				cleanCharacter()
+			end
+			if now < AF.graceUntil then
+				AF.lastCF = hrp.CFrame
+				return
+			end
+			if not AF.lastCF then AF.lastCF = hrp.CFrame end
+			local moved = (hrp.Position - AF.lastCF.Position).Magnitude
+			local cap = CFG.MaxSpeed * dt + CFG.Margin
+			local v = hrp.AssemblyLinearVelocity
+			if moved > cap then
+				local travel = v.Magnitude * dt
+				if moved > travel * 2 + 12 then
+					AF.lastCF = hrp.CFrame
+					AF.graceUntil = now + CFG.TeleportGrace
+				else
+					hrp.CFrame = AF.lastCF
+					hrp.Anchored = true
+					AF.pinned = true
+					AF.pinUntil = now + CFG.PinTime
+					pcall(function()
+						hrp.AssemblyLinearVelocity = Vector3.zero
+						hrp.AssemblyAngularVelocity = Vector3.zero
+						hrp.Velocity = Vector3.zero
+						hrp.RotVelocity = Vector3.zero
+					end)
+					upright()
+					AF.lastCF = hrp.CFrame
+					return
+				end
+			else
+				AF.lastCF = hrp.CFrame
+			end
+			if hrp.CFrame.UpVector.Y < 0.6 and not AF.pinned then
+				upright()
+				pcall(function()
+					hrp.AssemblyAngularVelocity = Vector3.zero
+					hrp.RotVelocity = Vector3.zero
+				end)
+				AF.lastCF = hrp.CFrame
+			end
+		end)
+	end
+
+	local function bindCharacter(c)
+		char = c
+		hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 10)
+		hrp = char:FindFirstChild("HumanoidRootPart") or char:WaitForChild("HumanoidRootPart", 10)
+		if not (hum and hrp) then return end
+		baseSpeed = hum.WalkSpeed
+		baseJumpPower = hum.JumpPower
+		baseJumpHeight = hum.JumpHeight
+		AF.lastCF = hrp.CFrame
+		AF.graceUntil = os.clock() + CFG.SpawnGrace
+		AF.pinUntil = 0
+		AF.pinned = false
+		AF.cleanTimer = 0
+		pcall(function()
+			hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+			hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+		end)
+	end
+
+	if LocalPlayer.Character then task.spawn(bindCharacter, LocalPlayer.Character) end
+	AF.ch = LocalPlayer.CharacterAdded:Connect(function(c)
+		if AF.on then task.spawn(bindCharacter, c) end
+	end)
+
+	syncAntiFling = function()
+		if hrp and hrp.Parent then
+			AF.lastCF = hrp.CFrame
+			AF.graceUntil = os.clock() + CFG.TeleportGrace
+		end
+	end
+
+	setAntiFling = function(on)
+		AF.on = on
+		if not on then
+			releasePin()
+			AF.lastCF = nil
+			restoreStates()
+		elseif hrp and hrp.Parent then
+			AF.lastCF = hrp.CFrame
+		end
+	end
+
+	print("[Anti-Fling] 已启动")
 end
 
-local function cleanCharacter()
-    if not (char and char.Parent and hrp and hrp.Parent) then return end
-    if os.clock() < graceUntil then return end
+do
+	local Players = game:GetService("Players")
+	local RunService = game:GetService("RunService")
+	local lp = Players.LocalPlayer
+	FLY = { on = false, speeds = 1, walkGen = 0, moveGen = 0, bg = nil, bv = nil, torso = nil, tracks = {} }
+	local OFF = {}
+	local FLY_ONLY = {}
+	pcall(function()
+		local E = Enum.HumanoidStateType
+		OFF = { E.Climbing, E.FallingDown, E.Flying, E.Freefall, E.GettingUp,
+			E.Jumping, E.Landed, E.Physics, E.PlatformStanding, E.Ragdoll,
+			E.Running, E.RunningNoPhysics, E.Seated, E.StrafingNoPhysics, E.Swimming }
+		FLY_ONLY = { E.Climbing, E.Flying, E.Freefall, E.GettingUp, E.Jumping,
+			E.Landed, E.Physics, E.Running, E.RunningNoPhysics, E.Seated,
+			E.StrafingNoPhysics, E.Swimming }
+	end)
 
-    for _, o in ipairs(char:GetDescendants()) do
-        local ok, kill = pcall(function()
-            if isMover(o) then return true end
+	local function curChar() return lp.Character end
+	local function curHum()
+		local c = curChar()
+		return c and c:FindFirstChildOfClass("Humanoid")
+	end
 
-            if o:IsA("Weld") or o:IsA("WeldConstraint") or o:IsA("Motor6D") then
-                local a, b = o.Part0, o.Part1
-                if not (a and b and a:IsDescendantOf(char) and b:IsDescendantOf(char)) then
-                    return true
-                end
-            elseif o:IsA("Constraint") then
-                local a = o.Attachment0 and o.Attachment0.Parent
-                local b = o.Attachment1 and o.Attachment1.Parent
-                if not (a and b and a:IsDescendantOf(char) and b:IsDescendantOf(char)) then
-                    return true
-                end
-            end
+	local function setStates(on)
+		local h = curHum()
+		if not h then return end
+		pcall(function()
+			for _, st in ipairs(OFF) do h:SetStateEnabled(st, on) end
+		end)
+	end
 
-            if o:IsA("BasePart") and o.Anchored then
-                o.Anchored = false
-            end
-            return false
-        end)
+	local function restoreFlyOnly()
+		local h = curHum()
+		if not h then return end
+		pcall(function()
+			for _, st in ipairs(FLY_ONLY) do h:SetStateEnabled(st, true) end
+		end)
+	end
 
-        if ok and kill then
-            pcall(function() o:Destroy() end)
-        end
-    end
-end
+	local function makeMovers()
+		local c = curChar()
+		local h = curHum()
+		if not c or not h then return end
+		local part
+		if h.RigType == Enum.HumanoidRigType.R6 then
+			part = c:FindFirstChild("Torso")
+		else
+			part = c:FindFirstChild("UpperTorso")
+		end
+		if not part then part = c:FindFirstChild("HumanoidRootPart") end
+		if not part then return end
+		FLY.torso = part
+		FLY.bg = Instance.new("BodyGyro", part)
+		FLY.bg.P = 9e4
+		FLY.bg.maxTorque = Vector3.new(9e9, 9e9, 9e9)
+		FLY.bg.cframe = part.CFrame
+		FLY.bv = Instance.new("BodyVelocity", part)
+		FLY.bv.velocity = Vector3.new(0, 0.1, 0)
+		FLY.bv.maxForce = Vector3.new(9e9, 9e9, 9e9)
+	end
 
-RunService.RenderStepped:Connect(function(dt)
-    if not alive() then return end
-    if not (char and char.Parent and hrp and hrp.Parent) then return end
+	local function killMovers()
+		pcall(function() if FLY.bg then FLY.bg:Destroy() end end)
+		pcall(function() if FLY.bv then FLY.bv:Destroy() end end)
+		FLY.bg = nil
+		FLY.bv = nil
+		FLY.torso = nil
+	end
 
-    local now = os.clock()
+	local function lockAnimate()
+		local c = curChar()
+		if not c then return end
+		local a = c:FindFirstChild("Animate")
+		if a then pcall(function() a.Disabled = true end) end
+		local h = curHum()
+		if h then
+			pcall(function()
+				for _, v in ipairs(h:GetPlayingAnimationTracks()) do
+					table.insert(FLY.tracks, v)
+					v:AdjustSpeed(0)
+				end
+			end)
+		end
+	end
 
-    if not antiFlingOn then
-        lastPos = hrp.Position
-        return
-    end
+	local function unlockAnimate()
+		local c = curChar()
+		if c then
+			local a = c:FindFirstChild("Animate")
+			if a then pcall(function() a.Disabled = false end) end
+		end
+		for _, v in ipairs(FLY.tracks) do
+			pcall(function() v:AdjustSpeed(1) end)
+		end
+		FLY.tracks = {}
+	end
 
-    if CFG.LockHumanoid and hum and hum.Parent then
-        if hum.WalkSpeed ~= baseSpeed then hum.WalkSpeed = baseSpeed end
-        if hum.JumpPower ~= baseJumpPower then hum.JumpPower = baseJumpPower end
-        if hum.JumpHeight ~= baseJumpHeight then hum.JumpHeight = baseJumpHeight end
-        if hum.PlatformStand then hum.PlatformStand = false end
-    end
+	local function spawnWalkers()
+		FLY.walkGen = FLY.walkGen + 1
+		local myGen = FLY.walkGen
+		for i = 1, FLY.speeds do
+			task.spawn(function()
+				local hb = RunService.Heartbeat
+				local c = lp.Character
+				local h = c and c:FindFirstChildOfClass("Humanoid")
+				while FLY.on and FLY.walkGen == myGen and c and h and h.Parent and hb:Wait() do
+					if h.MoveDirection.Magnitude > 0 then
+						pcall(function() c:TranslateBy(h.MoveDirection) end)
+					end
+				end
+			end)
+		end
+	end
 
-    cleanTimer = cleanTimer + dt
-    if cleanTimer >= CFG.CleanInterval then
-        cleanTimer = 0
-        cleanCharacter()
-    end
+	local function startMoverLoop()
+		FLY.moveGen = FLY.moveGen + 1
+		local myGen = FLY.moveGen
+		task.spawn(function()
+			local ctrl = { f = 0, b = 0, l = 0, r = 0 }
+			local lastctrl = { f = 0, b = 0, l = 0, r = 0 }
+			local maxspeed = 50
+			local speed = 0
+			local rs = RunService.RenderStepped
+			while FLY.on and FLY.moveGen == myGen and rs:Wait() do
+				if ctrl.l + ctrl.r ~= 0 or ctrl.f + ctrl.b ~= 0 then
+					speed = speed + 0.5 + (speed / maxspeed)
+					if speed > maxspeed then speed = maxspeed end
+				elseif speed ~= 0 then
+					speed = speed - 1
+					if speed < 0 then speed = 0 end
+				end
+				local cam = workspace.CurrentCamera
+				local cf = cam and cam.CFrame
+				if cf and FLY.bv then
+					local look = cf.lookVector
+					local v
+					if (ctrl.l + ctrl.r) ~= 0 or (ctrl.f + ctrl.b) ~= 0 then
+						local right = (cf * CFrame.new(ctrl.l + ctrl.r, (ctrl.f + ctrl.b) * 0.2, 0)).p - cf.p
+						v = (look * (ctrl.f + ctrl.b) + right) * speed
+						lastctrl = { f = ctrl.f, b = ctrl.b, l = ctrl.l, r = ctrl.r }
+					elseif speed ~= 0 then
+						local right = (cf * CFrame.new(lastctrl.l + lastctrl.r, (lastctrl.f + lastctrl.b) * 0.2, 0)).p - cf.p
+						v = (look * (lastctrl.f + lastctrl.b) + right) * speed
+					else
+						v = Vector3.new(0, 0, 0)
+					end
+					pcall(function() FLY.bv.velocity = v end)
+				end
+				if cf and FLY.bg then
+					pcall(function()
+						FLY.bg.cframe = cf * CFrame.Angles(-math.rad((ctrl.f + ctrl.b) * 50 * speed / maxspeed), 0, 0)
+					end)
+				end
+			end
+		end)
+	end
 
-    if now < graceUntil then
-        lastPos = hrp.Position
-        return
-    end
+	startFly = function()
+		if FLY.on then return end
+		local c = curChar()
+		local h = curHum()
+		if not c or not h then return end
+		FLY.on = true
+		FLY.speeds = math.max(math.floor(Config.FlySpeed), 1)
+		setStates(false)
+		pcall(function() h:ChangeState(Enum.HumanoidStateType.Swimming) end)
+		pcall(function() h.PlatformStand = true end)
+		lockAnimate()
+		makeMovers()
+		spawnWalkers()
+		startMoverLoop()
+	end
 
-    local v = hrp.AssemblyLinearVelocity
-    if v.Magnitude > CFG.MaxSpeed then
-        pcall(function()
-            hrp.AssemblyLinearVelocity  = Vector3.zero
-            hrp.AssemblyAngularVelocity = Vector3.zero
-            hrp.Velocity    = Vector3.zero
-            hrp.RotVelocity = Vector3.zero
-        end)
-    end
+	stopFly = function()
+		if not FLY.on then return end
+		FLY.on = false
+		FLY.walkGen = FLY.walkGen + 1
+		FLY.moveGen = FLY.moveGen + 1
+		killMovers()
+		unlockAnimate()
+		restoreFlyOnly()
+		local h = curHum()
+		if h then
+			pcall(function() h.PlatformStand = false end)
+			pcall(function() h:ChangeState(Enum.HumanoidStateType.RunningNoPhysics) end)
+		end
+		restoreStates()
+		if syncAntiFling then syncAntiFling() end
+	end
 
-    local p = hrp.Position
-    if (p - lastPos).Magnitude > CFG.MaxStepDistance then
-        if CFG.Rollback and v.Magnitude > CFG.FlingSpeed then
-            pcall(function()
-                hrp.CFrame = CFrame.new(lastPos) * (hrp.CFrame - hrp.CFrame.Position)
-                hrp.AssemblyLinearVelocity = Vector3.zero
-                hrp.Velocity = Vector3.zero
-            end)
-        else
-            lastPos    = p
-            graceUntil = now + CFG.TeleportGrace
-        end
-    else
-        lastPos = p
-    end
-end)
+	setFlySpeeds = function(v)
+		FLY.speeds = math.max(math.floor(v), 1)
+		if FLY.on then spawnWalkers() end
+	end
 
-local function bindCharacter(c)
-    char = c
-    hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 10)
-    hrp = char:FindFirstChild("HumanoidRootPart") or char:WaitForChild("HumanoidRootPart", 10)
-    if not (hum and hrp) then return end
-
-    lastPos        = hrp.Position
-    graceUntil     = os.clock() + CFG.SpawnGrace
-    cleanTimer     = 0
-    baseSpeed      = hum.WalkSpeed
-    baseJumpPower  = hum.JumpPower
-    baseJumpHeight = hum.JumpHeight
-end
-
-if LocalPlayer.Character then task.spawn(bindCharacter, LocalPlayer.Character) end
-LocalPlayer.CharacterAdded:Connect(function(c)
-    if antiFlingOn then task.spawn(bindCharacter, c) end
-end)
-
-syncAntiFling = function()
-    if hrp and hrp.Parent then
-        lastPos    = hrp.Position
-        graceUntil = os.clock() + CFG.TeleportGrace
-    end
-end
-
-setAntiFling = function(on)
-    antiFlingOn = on
-end
-
-print("[Anti-Fling] 已启动")
+	FLY.ch = lp.CharacterAdded:Connect(function(c)
+		task.wait(0.7)
+		if FLY.on then stopFly() end
+		local h = c:FindFirstChildOfClass("Humanoid")
+		if h then pcall(function() h.PlatformStand = false end) end
+		local a = c:FindFirstChild("Animate")
+		if a then pcall(function() a.Disabled = false end) end
+	end)
 end
 
 destroyRing = function()
@@ -1647,7 +2035,6 @@ function updateRing(dt)
 		destroyRing()
 		ringFolder = createRing()
 	end
-	State.Hue = (State.Hue + dt * Config.HueSpeed) % 1
 	local col = Color3.fromHSV(State.Hue, 0.85, 1)
 	local R  = Config.Range
 	local cx, cz = h.Position.X, h.Position.Z
@@ -1830,7 +2217,7 @@ function updateDraw(dt)
 					rec = { c = c }
 					drawCache[p] = rec
 				end
-				local col = Color3.fromHSV(((p.UserId or 0) % 20) / 20, 0.85, 1)
+				local col = Color3.fromHSV((State.Hue + ((p.UserId or 0) % 20) / 20) % 1, 0.85, 1)
 
 				if State.DrawHL then
 					if not rec.hl or not rec.hl.Parent then
@@ -1899,18 +2286,17 @@ function updateDraw(dt)
 	end
 end
 
-aimHue = 0
-
 function aimWorld(c, tH)
 	if State.AimPart == "head" then
 		local hd = c and c:FindFirstChild("Head")
 		if hd and hd.Parent then return hd.Position end
+		return tH.Position + Vector3.new(0, 1.8, 0)
 	end
-	return tH.Position + Vector3.new(0, 1.2, 0)
+	return tH.Position
 end
 
 function targetScreenRadius(rec, cam)
-	local c = rec.tH.Position
+	local c = rec.wp or rec.tH.Position
 	local a = cam:WorldToViewportPoint(c)
 	local b = cam:WorldToViewportPoint(c + Vector3.new(0, 3, 0))
 	local h = math.abs(b.Y - a.Y)
@@ -1933,9 +2319,8 @@ function updateAim(dt)
 	local h = hrp()
 	if not cam or not h then return end
 
-	aimHue = (aimHue + dt * 0.22) % 1
 	local t = os.clock()
-	aimStroke.Color = Color3.fromHSV(aimHue, 0.85, 1)
+	aimStroke.Color = Color3.fromHSV(State.Hue, 0.85, 1)
 	aimStroke.Transparency = 0.2 + 0.25 * math.sin(t * 3)
 	aimRing.Rotation = (aimRing.Rotation + dt * 8) % 360
 
@@ -2065,7 +2450,7 @@ end)
 function updateAutoRotate()
 	local c = char()
 	local hum = c and c:FindFirstChildOfClass("Humanoid")
-	if hum then hum.AutoRotate = not State.Aim end
+	if hum then hum.AutoRotate = not (State.Aim and State.AimRec ~= nil) end
 end
 
 function updateFly(dt)
@@ -2074,31 +2459,19 @@ function updateFly(dt)
 	end
 	flyJoyKnob.Position = UDim2.new(0.5, 0, 0.5, joyKnobY)
 	State.FlyAdvY = -joyKnobY / 52
-
+	if not State.Fly or not State.FlyVert or not State.FlyAdvOpt then return end
 	if flySetLayer.Visible then return end
-	if not State.Fly then return end
 	local h = hrp()
-	local c = char()
-	local hum = c and c:FindFirstChildOfClass("Humanoid")
-	if not h or not hum then return end
-	local sp = Config.FlySpeed
-	local vert = 0
-	if State.FlyVert then
-		vert = State.FlyAdvY
-	elseif hum.Jump then
-		vert = 1
+	if not h then return end
+	local dy = State.FlyAdvY * 60 * dt
+	if math.abs(dy) > 0.001 then
+		pcall(function() h.CFrame = h.CFrame * CFrame.new(0, dy, 0) end)
 	end
-	local move = hum.MoveDirection * sp + Vector3.new(0, vert * sp, 0)
-	h.CFrame = h.CFrame + move * dt
-	pcall(function()
-		h.AssemblyLinearVelocity = Vector3.zero
-		h.AssemblyAngularVelocity = Vector3.zero
-	end)
-	if syncAntiFling then syncAntiFling() end
 end
 
 RunService.RenderStepped:Connect(function(dt)
 	if not alive() then return end
+	State.Hue = (State.Hue + dt * Config.HueSpeed) % 1
 	updateAutoRotate()
 	updateRing(dt)
 	updateMove(dt)
@@ -2126,6 +2499,7 @@ end
 
 shutdownFeatures = function()
 
+	if stopFly then stopFly() end
 	State.Master = false
 	State.Outfit = false
 	State.OutfitOpen = false
@@ -2150,8 +2524,12 @@ shutdownFeatures = function()
 	State.AimCurR = Config.AimRadius
 	State.AimCover = false
 	State.Fly = false
+	State.FlyAdvOpt = false
 	State.FlyVert = false
+	tgFlyVert.Frame.Visible = false
 	bFlySetPos.Visible = false
+	flyWin:SetAttribute("FullH", 96)
+	if flyWin.Size.Y.Offset > 30 then flyWin.Size = UDim2.new(0, 198, 0, 96) end
 	State.FlyAdvY = 0
 	joyKnobY = 0
 	joyDragging = false
@@ -2172,9 +2550,17 @@ shutdownFeatures = function()
 	tgAimCover.Set(false, false)
 	tgFly.Set(false, false)
 	tgFlyVert.Set(false, false)
+	tgFlyAdvOpt.Set(false, false)
 
 	setAntiFall(false)
 	setAntiFling(false)
+	if GODCh then pcall(function() GODCh:Disconnect() end) end
+	if AF then
+		pcall(function() if AF.pre then AF.pre:Disconnect() end end)
+		pcall(function() if AF.step then AF.step:Disconnect() end end)
+		pcall(function() if AF.ch then AF.ch:Disconnect() end end)
+	end
+	if FLY then pcall(function() if FLY.ch then FLY.ch:Disconnect() end end) end
 
 	aimRing.Visible = false
 	crossHolder.Visible = false
