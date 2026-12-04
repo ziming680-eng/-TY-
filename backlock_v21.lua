@@ -46,6 +46,7 @@ DEFAULTS = {
 	CrossThick     = 1.5,
 	CrossLen       = 6,
 	FlySpeed       = 1,
+	TouchAlpha     = 0.35,
 }
 Config = {}
 for k, v in pairs(DEFAULTS) do Config[k] = v end
@@ -82,7 +83,8 @@ State = {
 	Aim          = false,
 	AimMode      = "cross",
 	AimTouch     = false,
-	AimTouchPos  = nil,
+	TouchDots    = {},
+	TouchSel     = 1,
 	AimHolding   = false,
 	AimTarget    = nil,
 	AimRec       = nil,
@@ -97,6 +99,14 @@ State = {
 	FlyAdvY      = 0,
 	FlyJoyPos    = nil,
 	AimCover     = false,
+	AimLeak      = false,
+	DrawRaySide  = "top",
+	DrawBox      = false,
+	DrawDist     = false,
+	InfJump      = false,
+	Noclip       = false,
+	LockHeight   = false,
+	LockY        = nil,
 }
 
 SEGMENTS   = 32
@@ -505,6 +515,22 @@ tgFlyAdvOpt = toggle(gMain, "高级飞行", false, function(v)
 	end
 end)
 
+caption(gMain, "移动")
+tgInfJump = toggle(gMain, "无限跳", false, function(v) State.InfJump = v end)
+tgNoclip = toggle(gMain, "穿墙", false, function(v)
+	State.Noclip = v
+	if not v then restoreExtras() end
+end)
+tgLockHeight = toggle(gMain, "锁定上下高度", false, function(v)
+	State.LockHeight = v
+	if v then
+		local h = hrp()
+		State.LockY = h and h.Position.Y or nil
+	else
+		State.LockY = nil
+	end
+end)
+
 caption(gTarget, "目标玩家")
 tRow = row(gTarget, 96)
 list = Instance.new("ScrollingFrame")
@@ -605,6 +631,7 @@ bReset.MouseButton1Click:Connect(function()
 	sAimD.Set(DEFAULTS.AimDist);  sAimSpeed.Set(DEFAULTS.AimSpeed)
 	sCrossSize.Set(DEFAULTS.CrossSize); sCrossThick.Set(DEFAULTS.CrossThick)
 	sCrossLen.Set(DEFAULTS.CrossLen)
+	sTouchAlpha.Set(DEFAULTS.TouchAlpha)
 	nFlySpeed.Set(DEFAULTS.FlySpeed)
 	updateCross()
 	tgNoFall.Set(true, false); tgFling.Set(true, false); tgRing.Set(true, false)
@@ -615,9 +642,15 @@ bReset.MouseButton1Click:Connect(function()
 	tgDrawDispName.Set(false, false); tgDrawTeam.Set(false, false)
 	tgAim.Set(false, false); tgAimTouch.Set(false, false); tgAimTeam.Set(false, false)
 	tgAimCover.Set(false, false)
+	tgAimLeak.Set(false, false)
+	tgDrawBox.Set(false, false); tgDrawDist.Set(false, false)
+	tgInfJump.Set(false, false); tgNoclip.Set(false, false)
+	tgLockHeight.Set(false, false)
 	tgFly.Set(false, false); tgFlyVert.Set(false, false)
 	tgFlyAdvOpt.Set(false, false)
 	if stopFly then stopFly() end
+	paintRaySide()
+	applyTouchAlpha()
 	State.AimMode = "cross"
 	State.AimPart = "body"
 	paintMode()
@@ -641,6 +674,19 @@ bReset.MouseButton1Click:Connect(function()
 	State.AimCamLift = nil
 	State.AimCurR = DEFAULTS.AimRadius
 	State.AimCover = false
+	State.AimLeak = false
+	State.DrawRaySide = "top"
+	State.DrawBox = false
+	State.DrawDist = false
+	State.InfJump = false
+	State.Noclip = false
+	State.LockHeight = false
+	State.LockY = nil
+	State.TouchDots = {}
+	State.TouchSel = 1
+	leakWP = {}
+	restoreExtras()
+	refreshTouchDots()
 	State.Fly = false
 	State.FlyAdvOpt = false
 	State.FlyVert = false
@@ -653,7 +699,7 @@ bReset.MouseButton1Click:Connect(function()
 	joyDragging = false
 	aimRing.Visible = false
 	crossHolder.Visible = false
-	aimTouchDot.Visible = false
+	for _, f in ipairs(touchFrames) do f.Visible = false end
 	aimSetLayer.Visible = false
 	flyJoy.Visible = false
 	flySetLayer.Visible = false
@@ -689,6 +735,23 @@ tgDrawTeam = toggle(gDrawTeam, "队伍判定", false, function(v)
 	State.DrawTeam = v
 	if tgAimTeam then tgAimTeam.Set(v, false) end
 end)
+caption(gDrawTeam, "射线起点")
+raySideRow = row(gDrawTeam, 28)
+bRayTop = button(raySideRow, "顶部", UDim2.new(0.5, -4, 0, 26), ACCENT)
+bRayTop.TextColor3 = Color3.fromRGB(8, 16, 24)
+bRayBottom = button(raySideRow, "底部", UDim2.new(0.5, -4, 0, 26), C.ROW)
+paintRaySide = function()
+	local a = State.DrawRaySide == "top"
+	bRayTop.BackgroundColor3 = a and ACCENT or C.ROW
+	bRayTop.TextColor3 = a and Color3.fromRGB(8, 16, 24) or C.TXT
+	bRayBottom.BackgroundColor3 = (not a) and ACCENT or C.ROW
+	bRayBottom.TextColor3 = (not a) and Color3.fromRGB(8, 16, 24) or C.TXT
+end
+bRayTop.MouseButton1Click:Connect(function() State.DrawRaySide = "top"; paintRaySide() end)
+bRayBottom.MouseButton1Click:Connect(function() State.DrawRaySide = "bottom"; paintRaySide() end)
+caption(gDrawTeam, "绘制项")
+tgDrawBox = toggle(gDrawTeam, "边框", false, function(v) State.DrawBox = v end)
+tgDrawDist = toggle(gDrawTeam, "距离", false, function(v) State.DrawDist = v end)
 
 caption(gAim, "辅瞄")
 tgAim = toggle(gAim, "开启辅瞄", false, function(v)
@@ -701,16 +764,26 @@ tgAim = toggle(gAim, "开启辅瞄", false, function(v)
 	State.AimCurR = Config.AimRadius
 	aimRing.Visible = v
 	crossHolder.Visible = v
-	aimTouchDot.Visible = State.AimTouch and v and State.AimTouchPos ~= nil
+	refreshTouchDots()
 end)
 tgAimTouch = toggle(gAim, "触摸功能", false, function(v)
 	State.AimTouch = v
 	State.AimHolding = false
-	if v and not State.AimTouchPos then
+	if v and #State.TouchDots == 0 then
 		local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
-		setTouchPos(vp and Vector2.new(vp.X * 0.78, vp.Y * 0.7) or Vector2.new(500, 400))
+		addTouchDot(vp and Vector2.new(vp.X * 0.78, vp.Y * 0.7) or Vector2.new(500, 400), 55)
 	end
-	aimTouchDot.Visible = v and State.Aim and State.AimTouchPos ~= nil
+	refreshTouchDots()
+end)
+sTouchAlpha = slider(gAim, "触摸球可见度", 0, 1, Config.TouchAlpha, "%.2f", function(v)
+	Config.TouchAlpha = v
+	applyTouchAlpha()
+end)
+caption(gAim, "漏打")
+tgAimLeak = toggle(gAim, "漏打模式", false, function(v)
+	State.AimLeak = v
+	leakWP = {}
+	State.AimTarget = nil
 end)
 bAimTouchSet = button(gAim, "触摸设置", UDim2.new(1, 0, 0, 28), C.ROW)
 
@@ -813,39 +886,93 @@ updateCross = function()
 end
 updateCross()
 
-aimTouchDot = Instance.new("Frame")
-aimTouchDot.Name = "AimTouchDot"
-aimTouchDot.AnchorPoint = Vector2.new(0.5, 0.5)
-aimTouchDot.Position = UDim2.new(0.5, 0, 0.5, 0)
-aimTouchDot.Size = UDim2.new(0, 110, 0, 110)
-aimTouchDot.BackgroundColor3 = ACCENT
-aimTouchDot.BackgroundTransparency = 0.78
-aimTouchDot.Active = true
-aimTouchDot.ZIndex = 43
-aimTouchDot.Visible = false
-aimTouchDot.Parent = gui
-touchCorner = Instance.new("UICorner")
-touchCorner.CornerRadius = UDim.new(0.5, 0)
-touchCorner.Parent = aimTouchDot
+touchFrames = {}
+aimSetDots = {}
+touchPts = {}
+touchPtOrder = {}
+touchZoom = nil
+touchDrag = nil
+leakWP = {}
+extraCC = {}
+extraAcc = 0
+leakSweep = 0
+
+function newCircle(parent, r, z, alpha)
+	local f = Instance.new("Frame")
+	f.AnchorPoint = Vector2.new(0.5, 0.5)
+	f.Size = UDim2.new(0, r * 2, 0, r * 2)
+	f.BackgroundColor3 = ACCENT
+	f.BackgroundTransparency = alpha
+	f.BorderSizePixel = 0
+	f.ZIndex = z
+	f.Parent = parent
+	local u = Instance.new("UICorner")
+	u.CornerRadius = UDim.new(0.5, 0)
+	u.Parent = f
+	return f
+end
+
+function addTouchDot(p, r)
+	table.insert(State.TouchDots, { x = p.X, y = p.Y, r = r or 55 })
+	State.TouchSel = #State.TouchDots
+	return State.TouchDots[#State.TouchDots]
+end
+
+function applyTouchAlpha()
+	local a = 1 - math.clamp(Config.TouchAlpha, 0, 1)
+	for _, f in ipairs(touchFrames) do
+		pcall(function() f.BackgroundTransparency = a end)
+	end
+end
+
+function refreshTouchDots()
+	for _, f in ipairs(touchFrames) do pcall(function() f:Destroy() end) end
+	touchFrames = {}
+	local show = State.AimTouch and State.Aim
+	for _, d in ipairs(State.TouchDots) do
+		local f = newCircle(gui, d.r, 43, 1 - math.clamp(Config.TouchAlpha, 0, 1))
+		f.Name = "AimTouchDot"
+		f.Position = UDim2.new(0, d.x, 0, d.y)
+		f.Active = false
+		f.Visible = show
+		table.insert(touchFrames, f)
+	end
+end
+
+function paintSetSel()
+	for k, f in ipairs(aimSetDots) do
+		local st = f:FindFirstChildOfClass("UIStroke")
+		if st then
+			st.Thickness = (k == State.TouchSel) and 3 or 1
+			st.Color = (k == State.TouchSel) and Color3.fromRGB(255, 255, 255) or ACCENT
+		end
+	end
+end
+
+function rebuildSetDots()
+	for _, f in ipairs(aimSetDots) do pcall(function() f:Destroy() end) end
+	aimSetDots = {}
+	State.TouchSel = math.clamp(State.TouchSel, 1, math.max(#State.TouchDots, 1))
+	for i, d in ipairs(State.TouchDots) do
+		local f = newCircle(aimSetLayer, d.r, 51, 0.65)
+		f.Position = UDim2.new(0, d.x, 0, d.y)
+		local st = Instance.new("UIStroke")
+		st.Thickness = 1
+		st.Color = ACCENT
+		st.Parent = f
+		table.insert(aimSetDots, f)
+	end
+	paintSetSel()
+end
 
 aimSetLayer = Instance.new("Frame")
 aimSetLayer.Name = "AimTouchSet"
 aimSetLayer.Size = UDim2.new(1, 0, 1, 0)
 aimSetLayer.BackgroundTransparency = 1
+aimSetLayer.Active = true
 aimSetLayer.ZIndex = 50
 aimSetLayer.Visible = false
 aimSetLayer.Parent = gui
-aimSetDot = Instance.new("Frame")
-aimSetDot.AnchorPoint = Vector2.new(0.5, 0.5)
-aimSetDot.Size = UDim2.new(0, 110, 0, 110)
-aimSetDot.BackgroundColor3 = ACCENT
-aimSetDot.BackgroundTransparency = 0.65
-aimSetDot.Active = true
-aimSetDot.ZIndex = 51
-aimSetDot.Parent = aimSetLayer
-setCorner = Instance.new("UICorner")
-setCorner.CornerRadius = UDim.new(0.5, 0)
-setCorner.Parent = aimSetDot
 bAimLockPos = button(aimSetLayer, "锁定", UDim2.new(0, 76, 0, 30), ACCENT)
 bAimLockPos.Position = UDim2.new(1, -164, 0, 12)
 bAimLockPos.ZIndex = 52
@@ -853,69 +980,168 @@ bAimLockPos.TextColor3 = Color3.fromRGB(8, 16, 24)
 bAimDone = button(aimSetLayer, "完成", UDim2.new(0, 76, 0, 30), C.ROW)
 bAimDone.Position = UDim2.new(1, -84, 0, 12)
 bAimDone.ZIndex = 52
-
-setTouchPos = function(p)
-	State.AimTouchPos = p
-	aimTouchDot.Position = UDim2.new(0, p.X, 0, p.Y)
-	aimSetDot.Position = UDim2.new(0, p.X, 0, p.Y)
-end
-if State.AimTouchPos then setTouchPos(State.AimTouchPos) end
+bAimTouchAdd = button(aimSetLayer, "增加触控", UDim2.new(0, 76, 0, 30), C.ROW)
+bAimTouchAdd.Position = UDim2.new(1, -164, 0, 48)
+bAimTouchAdd.ZIndex = 52
+bAimTouchDel = button(aimSetLayer, "删除触控", UDim2.new(0, 76, 0, 30), C.ROW)
+bAimTouchDel.Position = UDim2.new(1, -84, 0, 48)
+bAimTouchDel.ZIndex = 52
 
 bAimTouchSet.MouseButton1Click:Connect(function()
 	main.Visible = false
 	outfit.Visible = false
 	aimRing.Visible = false
 	crossHolder.Visible = false
-	aimTouchDot.Visible = false
 	State.AimHolding = false
-	aimSetLayer.Visible = true
-	if not State.AimTouchPos then
+	for _, f in ipairs(touchFrames) do f.Visible = false end
+	if #State.TouchDots == 0 then
 		local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
-		setTouchPos(vp and Vector2.new(vp.X * 0.78, vp.Y * 0.7) or Vector2.new(500, 400))
+		addTouchDot(vp and Vector2.new(vp.X * 0.78, vp.Y * 0.7) or Vector2.new(500, 400), 55)
 	end
+	rebuildSetDots()
+	aimSetLayer.Visible = true
 end)
+
+bAimTouchAdd.MouseButton1Click:Connect(function()
+	local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
+	addTouchDot(vp and Vector2.new(vp.X * 0.5, vp.Y * 0.55) or Vector2.new(500, 400), 55)
+	rebuildSetDots()
+end)
+
+bAimTouchDel.MouseButton1Click:Connect(function()
+	if #State.TouchDots <= 1 then return end
+	table.remove(State.TouchDots, State.TouchSel)
+	State.TouchSel = math.clamp(State.TouchSel, 1, #State.TouchDots)
+	rebuildSetDots()
+end)
+
 bAimLockPos.MouseButton1Click:Connect(function()
-	setTouchPos(Vector2.new(aimSetDot.Position.X.Offset, aimSetDot.Position.Y.Offset))
+	for i, f in ipairs(aimSetDots) do
+		local d = State.TouchDots[i]
+		if d then
+			d.x = f.Position.X.Offset
+			d.y = f.Position.Y.Offset
+			d.r = math.clamp(f.AbsoluteSize.X / 2, 24, 220)
+		end
+	end
+	refreshTouchDots()
+	for _, f in ipairs(touchFrames) do f.Visible = false end
 	bAimLockPos.Text = "已保存"
 	task.delay(1, function()
 		if bAimLockPos and bAimLockPos.Parent then bAimLockPos.Text = "锁定" end
 	end)
 end)
+
 bAimDone.MouseButton1Click:Connect(function()
 	aimSetLayer.Visible = false
 	main.Visible = true
 	aimRing.Visible = State.Aim
 	crossHolder.Visible = State.Aim
-	aimTouchDot.Visible = State.AimTouch and State.Aim and State.AimTouchPos ~= nil
+	refreshTouchDots()
 	outfit.Visible = State.OutfitOpen
 end)
 
-draggingSet, setStart, setOrigin = false, nil, nil
-aimSetDot.InputBegan:Connect(function(i)
-	if i.UserInputType ~= Enum.UserInputType.MouseButton1
-		and i.UserInputType ~= Enum.UserInputType.Touch then return end
-	draggingSet, setStart, setOrigin = true, i.Position, aimSetDot.Position
+function onSetButton(pos)
+	for _, b in ipairs({ bAimLockPos, bAimDone, bAimTouchAdd, bAimTouchDel }) do
+		local ap, sz = b.AbsolutePosition, b.AbsoluteSize
+		if pos.X >= ap.X and pos.X <= ap.X + sz.X
+			and pos.Y >= ap.Y and pos.Y <= ap.Y + sz.Y then
+			return true
+		end
+	end
+	return false
+end
+
+UIS.InputBegan:Connect(function(i)
+	if not aimSetLayer.Visible then return end
+	if i.UserInputType ~= Enum.UserInputType.Touch
+		and i.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+	local pos = Vector2.new(i.Position.X, i.Position.Y)
+	if onSetButton(pos) then return end
+	if touchPts[i] then return end
+	touchPts[i] = pos
+	table.insert(touchPtOrder, i)
+	if #touchPtOrder >= 2 then
+		touchDrag = nil
+		local a = touchPts[touchPtOrder[1]]
+		local b = touchPts[touchPtOrder[2]]
+		local f = aimSetDots[State.TouchSel]
+		if a and b then
+			touchZoom = { d0 = (a - b).Magnitude, r0 = f and f.AbsoluteSize.X / 2 or 55 }
+		end
+	else
+		for k, f in ipairs(aimSetDots) do
+			local ap, sz = f.AbsolutePosition, f.AbsoluteSize
+			local c = Vector2.new(ap.X + sz.X / 2, ap.Y + sz.Y / 2)
+			if (pos - c).Magnitude <= sz.X / 2 then
+				State.TouchSel = k
+				break
+			end
+		end
+		paintSetSel()
+		local f = aimSetDots[State.TouchSel]
+		touchDrag = { start = pos, origin = f and f.Position or UDim2.new(0, 0, 0, 0) }
+	end
 end)
+
 UIS.InputChanged:Connect(function(i)
-	if not draggingSet or not aimSetLayer.Visible then return end
-	if i.UserInputType ~= Enum.UserInputType.MouseMovement
-		and i.UserInputType ~= Enum.UserInputType.Touch then return end
-	local d = i.Position - setStart
-	aimSetDot.Position = UDim2.new(0, setOrigin.X.Offset + d.X, 0, setOrigin.Y.Offset + d.Y)
+	if not aimSetLayer.Visible then return end
+	if not touchPts[i] then return end
+	local pos = Vector2.new(i.Position.X, i.Position.Y)
+	touchPts[i] = pos
+	if #touchPtOrder >= 2 and touchZoom then
+		local a = touchPts[touchPtOrder[1]]
+		local b = touchPts[touchPtOrder[2]]
+		if a and b and touchZoom.d0 > 1 then
+			local r = math.clamp(touchZoom.r0 * ((a - b).Magnitude / touchZoom.d0), 24, 220)
+			local f = aimSetDots[State.TouchSel]
+			if f then f.Size = UDim2.new(0, r * 2, 0, r * 2) end
+		end
+	elseif #touchPtOrder == 1 and touchDrag then
+		local f = aimSetDots[State.TouchSel]
+		if f then
+			local d = pos - touchDrag.start
+			f.Position = UDim2.new(0, touchDrag.origin.X.Offset + d.X,
+				0, touchDrag.origin.Y.Offset + d.Y)
+		end
+	end
 end)
-UIS.InputEnded:Connect(function() draggingSet = false end)
+
+UIS.InputEnded:Connect(function(i)
+	if not aimSetLayer.Visible then return end
+	if not touchPts[i] then return end
+	touchPts[i] = nil
+	for k, v in ipairs(touchPtOrder) do
+		if v == i then table.remove(touchPtOrder, k) break end
+	end
+	if #touchPtOrder < 2 then touchZoom = nil end
+	if #touchPtOrder == 1 then
+		local f = aimSetDots[State.TouchSel]
+		touchDrag = { start = touchPts[touchPtOrder[1]],
+			origin = f and f.Position or UDim2.new(0, 0, 0, 0) }
+	elseif #touchPtOrder == 0 then
+		touchDrag = nil
+	end
+end)
 
 UIS.InputBegan:Connect(function(i)
 	if aimSetLayer.Visible then return end
-	if not State.AimTouch or not State.Aim or not State.AimTouchPos then return end
+	if not State.AimTouch or not State.Aim then return end
 	if i.UserInputType ~= Enum.UserInputType.MouseButton1
 		and i.UserInputType ~= Enum.UserInputType.Touch then return end
-	local ap, sz = aimTouchDot.AbsolutePosition, aimTouchDot.AbsoluteSize
-	local c = Vector2.new(ap.X + sz.X / 2, ap.Y + sz.Y / 2)
-	if (Vector2.new(i.Position.X, i.Position.Y) - c).Magnitude <= sz.X / 2 then
-		State.AimHolding = true
+	local pt = Vector2.new(i.Position.X, i.Position.Y)
+	for _, f in ipairs(touchFrames) do
+		if f.Visible then
+			local ap, sz = f.AbsolutePosition, f.AbsoluteSize
+			local c = Vector2.new(ap.X + sz.X / 2, ap.Y + sz.Y / 2)
+			if (pt - c).Magnitude <= sz.X / 2 then
+				State.AimHolding = true
+				break
+			end
+		end
 	end
 end)
+
 UIS.InputEnded:Connect(function(i)
 	if i.UserInputType == Enum.UserInputType.MouseButton1
 		or i.UserInputType == Enum.UserInputType.Touch then
@@ -1224,7 +1450,7 @@ else
 	setFlyJoyPos(vp and Vector2.new(vp.X * 0.9, vp.Y * 0.6) or Vector2.new(900, 500))
 end
 
-GH ={ gMain = 312, gTarget = 140, gTune = 204, gFlags = 312, gDraw = 232, gDrawTeam = 72, gAim = 424, gAimTeam = 262 }
+GH ={ gMain = 410, gTarget = 140, gTune = 204, gFlags = 312, gDraw = 232, gDrawTeam = 232, gAim = 546, gAimTeam = 262 }
 
 function reflow(W)
 	local inner = W - 14
@@ -1446,7 +1672,7 @@ do
 	local Players = game:GetService("Players")
 	local RunService = game:GetService("RunService")
 	local lp = Players.LocalPlayer
-	GOD = { conns = {}, charConns = {}, origCC = {}, hooked = false, ncTimer = 0 }
+	GOD = { conns = {}, charConns = {}, hooked = false }
 	local canHook = (type(hookfunction) == "function")
 
 	restoreStates = function()
@@ -1497,15 +1723,6 @@ do
 				rootPart.AssemblyLinearVelocity = Vector3.new(vel.X * 0.1, vel.Y * 0.1, vel.Z * 0.1)
 			end
 			rootPart.AssemblyAngularVelocity = Vector3.zero
-			GOD.ncTimer = GOD.ncTimer + (dt or 0.016)
-			if GOD.ncTimer < 0.15 then return end
-			GOD.ncTimer = 0
-			for _, part in ipairs(character:GetDescendants()) do
-				if part:IsA("BasePart") and part.CanCollide and part.Name ~= "HumanoidRootPart" then
-					if GOD.origCC[part] == nil then GOD.origCC[part] = true end
-					part.CanCollide = false
-				end
-			end
 		end)
 		table.insert(GOD.conns, velocityConn)
 		local ac = character.AncestryChanged:Connect(function(_, parent)
@@ -1520,14 +1737,10 @@ do
 		GOD.conns = {}
 		GOD.charConns = {}
 		if not on then
-			for p, v in pairs(GOD.origCC) do
-				pcall(function() if p and p.Parent then p.CanCollide = v end end)
-			end
-			GOD.origCC = {}
+			restoreExtras()
 			restoreStates()
 			return
 		end
-		GOD.ncTimer = 0
 		if lp.Character then
 			task.spawn(function() pcall(function() applyGodMode(lp.Character) end) end)
 		end
@@ -2090,26 +2303,60 @@ function drawRoot()
 	return drawFolder
 end
 
-function linePart()
-	local p = Instance.new("Part")
-	p.Shape = Enum.PartType.Block
-	p.Material = Enum.Material.Neon
-	p.Anchored = true
-	p.CanCollide = false
-	p.CastShadow = false
-	p.Parent = drawRoot()
-	return p
+function screenLine()
+	local f = Instance.new("Frame")
+	f.Name = "BackLockLine"
+	f.AnchorPoint = Vector2.new(0.5, 0.5)
+	f.BorderSizePixel = 0
+	f.BackgroundColor3 = ACCENT
+	f.ZIndex = 38
+	f.Parent = gui
+	return f
 end
 
-function setLine(p, a, b, col, w)
-	local d = b - a
-	local len = d.Magnitude
-	if len < 0.01 then p.Transparency = 1 return end
-	local mid = (a + b) / 2
-	p.CFrame = CFrame.lookAt(mid, mid + d)
-	p.Size = Vector3.new(w, w, len)
-	p.Color = col
-	p.Transparency = 0.45
+function setScreenLine(f, sx, sy, ex, ey, col, thick)
+	local dx, dy = ex - sx, ey - sy
+	local len = math.sqrt(dx * dx + dy * dy)
+	if len < 1 then f.Visible = false return end
+	f.Visible = true
+	f.Position = UDim2.fromOffset((sx + ex) / 2, (sy + ey) / 2)
+	f.Size = UDim2.fromOffset(len, thick)
+	local ang
+	if math.atan2 then ang = math.atan2(dy, dx) else ang = math.atan(dy, dx) end
+	f.Rotation = math.deg(ang)
+	f.BackgroundColor3 = col
+end
+
+function screenBox()
+	local f = Instance.new("Frame")
+	f.Name = "BackLockBox"
+	f.AnchorPoint = Vector2.new(0.5, 0.5)
+	f.BackgroundTransparency = 1
+	f.BorderSizePixel = 0
+	f.ZIndex = 39
+	f.Parent = gui
+	local st = Instance.new("UIStroke")
+	st.Thickness = 1.5
+	st.Color = ACCENT
+	st.Parent = f
+	return f
+end
+
+function distLabel()
+	local t = Instance.new("TextLabel")
+	t.Name = "BackLockDist"
+	t.AnchorPoint = Vector2.new(0.5, 0)
+	t.BackgroundTransparency = 1
+	t.TextSize = 10
+	t.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+	t.TextStrokeTransparency = 0
+	t.ZIndex = 40
+	local fnt = nil
+	pcall(function() fnt = Enum.Font.Arcade end)
+	if not fnt then pcall(function() fnt = Enum.Font.Code end) end
+	t.Font = fnt or Enum.Font.GothamBold
+	t.Parent = gui
+	return t
 end
 
 function nameLabel()
@@ -2129,8 +2376,9 @@ end
 function removeCache(rec)
 	if not rec then return end
 	pcall(function() if rec.hl and rec.hl.Parent then rec.hl:Destroy() end end)
-	pcall(function() if rec.rayHL and rec.rayHL.Parent then rec.rayHL:Destroy() end end)
 	pcall(function() if rec.ray and rec.ray.Parent then rec.ray:Destroy() end end)
+	pcall(function() if rec.box and rec.box.Parent then rec.box:Destroy() end end)
+	pcall(function() if rec.dist and rec.dist.Parent then rec.dist:Destroy() end end)
 	pcall(function() if rec.name and rec.name.Parent then rec.name:Destroy() end end)
 end
 
@@ -2144,10 +2392,10 @@ clearDraw = function()
 			pcall(function() o:Destroy() end)
 		end
 	end
+	local names = { BackLockName = true, BackLockLine = true,
+		BackLockBox = true, BackLockDist = true }
 	for _, o in ipairs(gui:GetChildren()) do
-		if o.Name == "BackLockName" then
-			pcall(function() o:Destroy() end)
-		end
+		if names[o.Name] then pcall(function() o:Destroy() end) end
 	end
 end
 
@@ -2200,25 +2448,53 @@ function updateDraw(dt)
 					rec.hl = nil
 				end
 
-				if State.DrawRay then
-					if not rec.ray or not rec.ray.Parent then
-						rec.ray = linePart()
-						local h = Instance.new("Highlight")
-						h.FillTransparency = 1
-						h.OutlineColor = col
-						h.OutlineTransparency = 0
-						pcall(function() h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop end)
-						h.Adornee = rec.ray
-						h.Parent = drawRoot()
-						rec.rayHL = h
+				if State.DrawRay or State.DrawBox or State.DrawDist then
+					local sp, vis = cam:WorldToViewportPoint(tH.Position)
+					if vis and sp.Z > 0 then
+						if State.DrawRay then
+							if not rec.ray or not rec.ray.Parent then rec.ray = screenLine() end
+							local vp = cam.ViewportSize
+							local sx = vp.X / 2
+							local sy = (State.DrawRaySide == "bottom") and vp.Y or 0
+							setScreenLine(rec.ray, sx, sy, sp.X, sp.Y, col, 1.5)
+						end
+						if State.DrawBox then
+							if not rec.box or not rec.box.Parent then rec.box = screenBox() end
+							local a = cam:WorldToViewportPoint(tH.Position + Vector3.new(0, 2.2, 0))
+							local b = cam:WorldToViewportPoint(tH.Position - Vector3.new(0, 3, 0))
+							local hh = math.abs(b.Y - a.Y)
+							local ww = math.max(hh * 0.55, 14)
+							rec.box.Position = UDim2.fromOffset(sp.X, sp.Y)
+							rec.box.Size = UDim2.fromOffset(ww, hh)
+							local st = rec.box:FindFirstChildOfClass("UIStroke")
+							if st then st.Color = col end
+							rec.box.Visible = true
+						end
+						if State.DrawDist then
+							if not rec.dist or not rec.dist.Parent then rec.dist = distLabel() end
+							local ft = cam:WorldToViewportPoint(tH.Position - Vector3.new(0, 3, 0))
+							rec.dist.Position = UDim2.fromOffset(sp.X, ft.Y + 4)
+							rec.dist.Text = string.format("%.0fm", (tH.Position - myH.Position).Magnitude)
+							rec.dist.TextColor3 = col
+							rec.dist.Visible = true
+						end
+					else
+						if rec.ray then rec.ray.Visible = false end
+						if rec.box then rec.box.Visible = false end
+						if rec.dist then rec.dist.Visible = false end
 					end
-					setLine(rec.ray, myH.Position, tH.Position, col, 0.16)
-					if rec.rayHL then rec.rayHL.OutlineColor = col end
-				elseif rec.ray then
-					pcall(function() rec.rayHL:Destroy() end)
+				end
+				if not State.DrawRay and rec.ray then
 					pcall(function() rec.ray:Destroy() end)
-					rec.rayHL = nil
 					rec.ray = nil
+				end
+				if not State.DrawBox and rec.box then
+					pcall(function() rec.box:Destroy() end)
+					rec.box = nil
+				end
+				if not State.DrawDist and rec.dist then
+					pcall(function() rec.dist:Destroy() end)
+					rec.dist = nil
 				end
 
 				if State.DrawName or State.DrawDispName then
@@ -2250,13 +2526,55 @@ function updateDraw(dt)
 	end
 end
 
-function aimWorld(c, tH)
+LEAK_PARTS = {
+	"Head", "UpperTorso", "LowerTorso", "Torso",
+	"LeftUpperArm", "LeftLowerArm", "LeftHand",
+	"RightUpperArm", "RightLowerArm", "RightHand",
+	"LeftUpperLeg", "LeftLowerLeg", "LeftFoot",
+	"RightUpperLeg", "RightLowerLeg", "RightFoot",
+	"LeftArm", "RightArm", "LeftLeg", "RightLeg",
+}
+
+function aimWorld(c, tH, origin)
+	local wp
 	if State.AimPart == "head" then
 		local hd = c and c:FindFirstChild("Head")
-		if hd and hd.Parent then return hd.Position end
-		return tH.Position + Vector3.new(0, 1.8, 0)
+		wp = (hd and hd.Parent) and hd.Position or (tH.Position + Vector3.new(0, 1.8, 0))
+	else
+		wp = tH.Position
 	end
-	return tH.Position
+	if not State.AimLeak or not origin or not c then return wp end
+	local hitRec = leakWP[c]
+	if hitRec and os.clock() - hitRec.t < 0.12 then return hitRec.p end
+	if next(leakWP) and (os.clock() - (leakSweep or 0)) > 8 then
+		leakWP = {}
+		leakSweep = os.clock()
+	end
+	leakSweep = leakSweep or os.clock()
+	local me = char()
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = (me and c) and { me, c } or (c and { c } or {})
+	params.IgnoreWater = true
+	local function seen(q)
+		local dir = q - origin
+		if dir.Magnitude < 0.01 then return true end
+		local ok, hit = pcall(function() return workspace:Raycast(origin, dir, params) end)
+		if not ok or not hit then return true end
+		return (hit.Position - origin).Magnitude >= dir.Magnitude - 0.6
+	end
+	local result = wp
+	if not seen(wp) then
+		for _, n in ipairs(LEAK_PARTS) do
+			local o = c:FindFirstChild(n)
+			if o and o:IsA("BasePart") and seen(o.Position) then
+				result = o.Position
+				break
+			end
+		end
+	end
+	leakWP[c] = { p = result, t = os.clock() }
+	return result
 end
 
 function targetScreenRadius(rec, cam)
@@ -2332,7 +2650,8 @@ function updateAim(dt)
 		if not tH then return nil end
 		local d3 = (tH.Position - h.Position).Magnitude
 		if d3 > Config.AimDist then return nil end
-		local wp = aimWorld(c, tH)
+		local myHead = h.Position + Vector3.new(0, 1.5, 0)
+		local wp = aimWorld(c, tH, myHead)
 		local sp, vis = cam:WorldToViewportPoint(wp)
 		if not vis or sp.Z <= 0 then return nil end
 		local d2 = math.sqrt((sp.X - cx) ^ 2 + (sp.Y - cy) ^ 2)
@@ -2390,7 +2709,7 @@ RunService:BindToRenderStep("BackLockAimCam", Enum.RenderPriority.Camera.Value +
 		return
 	end
 	local focus = h.Position + Vector3.new(0, 1.5, 0)
-	local wp = aimWorld(rec.c, rec.tH)
+	local wp = rec.wp or aimWorld(rec.c, rec.tH)
 	if State.AimCamDist == nil then
 		local rel = cam.CFrame.Position - focus
 		State.AimCamDist = math.clamp(Vector3.new(rel.X, 0, rel.Z).Magnitude, 0.6, 30)
@@ -2410,6 +2729,60 @@ RunService:BindToRenderStep("BackLockAimCam", Enum.RenderPriority.Camera.Value +
 		h.CFrame = CFrame.lookAt(h.Position, h.Position + f2.Unit)
 	end
 end)
+
+if UIS.JumpRequest then
+	UIS.JumpRequest:Connect(function()
+		if not State.InfJump or State.Fly then return end
+		local c = char()
+		local hum = c and c:FindFirstChildOfClass("Humanoid")
+		if hum and hum.Parent then
+			pcall(function() hum:ChangeState(Enum.HumanoidStateType.Jumping) end)
+		end
+	end)
+end
+
+function restoreExtras()
+	if not (State.Noclip or State.NoFallDamage) then
+		for p, v in pairs(extraCC) do
+			pcall(function() if p and p.Parent then p.CanCollide = v end end)
+		end
+		extraCC = {}
+	end
+	if not State.LockHeight then State.LockY = nil end
+end
+
+function updateExtras(dt)
+	local c = char()
+	local h = hrp()
+	local hum = c and c:FindFirstChildOfClass("Humanoid")
+	if State.InfJump and hum and hum.Parent and not State.Fly then
+		pcall(function() hum.Jump = true end)
+	end
+	if State.LockHeight and h and not State.Fly then
+		if State.LockY == nil then State.LockY = h.Position.Y end
+		local p = h.Position
+		if math.abs(p.Y - State.LockY) > 0.04 then
+			pcall(function()
+				local cf = h.CFrame
+				h.CFrame = CFrame.new(p.X, State.LockY, p.Z) * (cf - cf.Position)
+			end)
+			if syncAntiFling then syncAntiFling() end
+		end
+	end
+	extraAcc = extraAcc + dt
+	if extraAcc < 0.12 then return end
+	extraAcc = 0
+	if (State.Noclip or State.NoFallDamage) and c and not State.Fly then
+		for _, o in ipairs(c:GetDescendants()) do
+			if o:IsA("BasePart") and o.Name ~= "HumanoidRootPart" and o.CanCollide then
+				if extraCC[o] == nil then extraCC[o] = o.CanCollide end
+				o.CanCollide = false
+			end
+		end
+	elseif not (State.Noclip or State.NoFallDamage) and next(extraCC) then
+		restoreExtras()
+	end
+end
 
 function updateAutoRotate()
 	local c = char()
@@ -2437,6 +2810,7 @@ RunService.RenderStepped:Connect(function(dt)
 	if not alive() then return end
 	State.Hue = (State.Hue + dt * Config.HueSpeed) % 1
 	updateAutoRotate()
+	updateExtras(dt)
 	updateRing(dt)
 	updateMove(dt)
 	updateDraw(dt)
@@ -2487,6 +2861,14 @@ shutdownFeatures = function()
 	State.AimCamLift = nil
 	State.AimCurR = Config.AimRadius
 	State.AimCover = false
+	State.AimLeak = false
+	State.DrawBox = false
+	State.DrawDist = false
+	State.InfJump = false
+	State.Noclip = false
+	State.LockHeight = false
+	State.LockY = nil
+	leakWP = {}
 	State.Fly = false
 	State.FlyAdvOpt = false
 	State.FlyVert = false
@@ -2512,12 +2894,18 @@ shutdownFeatures = function()
 	tgAimTouch.Set(false, false)
 	tgAimTeam.Set(false, false)
 	tgAimCover.Set(false, false)
+	tgAimLeak.Set(false, false)
+	tgDrawBox.Set(false, false); tgDrawDist.Set(false, false)
+	tgInfJump.Set(false, false); tgNoclip.Set(false, false)
+	tgLockHeight.Set(false, false)
 	tgFly.Set(false, false)
 	tgFlyVert.Set(false, false)
 	tgFlyAdvOpt.Set(false, false)
 
 	setAntiFall(false)
 	setAntiFling(false)
+	restoreExtras()
+	refreshTouchDots()
 	if GODCh then pcall(function() GODCh:Disconnect() end) end
 	if AF then
 		pcall(function() if AF.pre then AF.pre:Disconnect() end end)
@@ -2528,7 +2916,7 @@ shutdownFeatures = function()
 
 	aimRing.Visible = false
 	crossHolder.Visible = false
-	aimTouchDot.Visible = false
+	for _, f in ipairs(touchFrames) do f.Visible = false end
 	aimSetLayer.Visible = false
 	flyJoy.Visible = false
 	flySetLayer.Visible = false
