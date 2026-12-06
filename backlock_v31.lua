@@ -79,6 +79,112 @@ SFX_PITCH = { click = 1.00, toggle = 1.10, tick = 1.90, open = 1.25, close = 0.7
 SFX_MODES = { "community", "builtin", "embed" }
 SFX_LABEL = { community = "社区", builtin = "内置", embed = "内嵌" }
 EMBED_ASSET = {}
+
+IMG_B64 = {
+	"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",
+	"qfBH6T4XhHLWfH7vRHXHdw8Zie8OZycnl82e5oF5q9CFR6dfKlTpNcVOpLMN/Jpo8HGHhnZp19Kxruaip05rhnB/tIZI5V1DoxzEWiZfXS7Va1acNxc2FlXhF71qcd18U9jdb6PZS7Y2eq21SH5suIu6jlpcE/qterz8Guh5WmV7S5uX7LKrBqOZwlHbHgz12+CLajnC",
+	"5Jc/I4LTx7RGpejXHF+8zuHy2sdotTvrqvF3lanbym+GjGXClHOyeN+XieKfaXFrR1azUq9GVGq88Lkvej+KPlL6xr2NXgrR91/RmvoyOvDek+2I1LjzYr190zuHOCIpu5nRQnlcL5rkDQnhprZgImFR0WFs7y/t7WL4XWqRhnwy+ZzG+yuJWl7QuYLMqNSM0vHDyVtv",
+	"U6WjW+79burihoumUoW1u5KOKVCjDnJ9F/Nnk1db7QUZpS0yMOLku6lL7metb1LbWbShc2tbKhNVITjhuEvBr4tNHF2xvqFro3s86nDXrTiqcU8SwnvL0/E8GkbtxmNy+grelYiZ8OOXaHXYxzPTkkuroT/E0x7Xaiv9xb/wS/E8C0r3Maq7i4rxqZ24JvLPoqdnql1T",
+	"j+cdNqXClhKtBRjVj5v6y9UazWlfMQ6+NI8wLtfqOc+zW7/4ZfidNHtpcRf6ewpyX7k3F/bk8y6jpVO5lCnK8UYe63GMZJtc3l4MY29pcNRtL6LqPlTuId236PLX2ojjSfheMeKY8PsdO7TafezjHjlb1nyjV2+UuRlrfZ2z1aEqrjG3vGtq8V9L/Guvrz9T4K5tZUqk",
+	"qdWDpVYvDi1g9vs52iqWdSFjqE3K3e0KknvT+P1fuKzSa+6jO/TzT3UfOXdpcaZqPs93BwqQe/g0+TT6p+J10J4eD7ntHo8dZ01wgl7VSTdCXj+4/J/Yz85o1m33dTMakXhp7Pb+ZpW3qV236fNy8+XqY49nJqPgnjJjG2oQrRqwg4VIyUozjJpprrk54V8P3vmbVXj4",
+	"k6mHbutvL9F7Farc6nfXML194qdNOGKSSy3h5a/55nt9qb382aNK7pQi6inGEU+W764PmvybXKcb6HEsKpB8vJ9T0fyj1f8A4bhGEn+vjxcKysYfPwOysz6W3zebHSet4RHbcPBodsbylN+0WkLiDTf6NqDT6c+aPz3VLTWdb1a4v529StUqzzKUY4jDGySb2wlhHrU7",
+	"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",
+	"N1zrbraTUsXVdeMnHhlLnDDzjL5nzW+TbCWEslYxVjuUw1rbbqi8dTdRpzq8fdrPBFzlulsuZyKosbmSqLHMvMOyLOjKMXSjLl7pgqkfFGSqR+siNL7iXXQ1DU7ZYoX1VRX7LllfJnSu0OtJY9oi/WnH8DzONZ5oKovFFZrE+YUnHjn4ehU1bVq8XGpfTjF9IYj9xyRS",
+	"hmTbcnzlJ7sw7yPivmbbS+nZXlK5o93KpTeYqcVKPhuhEQtEVpHtgysE5VY48Ga3XTlKTxu8vCwSFXMnJ+i9CdL8od9prlDQrjvri3lVjWi4Zhjijjfr0/oc0fygagr6U/Z6MrRy92i1iSj/AIvH4Hzmr3SublRg806awn4vqcCOvH01Jru0d3yvXdVNs9uE9n6vq1jZ",
+	"9sOzsL6xx7VCDdGbWJZXOlL/AJ2eGtmfnmkWPt104zbjTguKfj6H1n5LbqoquoWrbcOGFaK8JZw/5fI0wtY22v61GmsRV21FeC+lj/8AYyre2Hnj348KRSMs1vMefLZKpbWVCKnOFGlFYivwPPra0ppq0g8dJzX3I8DU67r6jXqZyuNqPklsbbaSlTis7xWMGnoRWvKe",
+	"8rR1E2vxjtDbVq5cp1Z5k9228tnHVuHP3Y7R+811lKNaSm8vxNaTbwk2/BI6KY4ju5cmW09vDJb8ycUuja9GbKtx3lrQo91Rj3XF78IYlPLz7z645LyNGTVzvobO+rUacJU5ZhJZ4Xujvt9bt6laVKrGVKaeM84s8fS4uratfVlg4qcv+0HFc5SktjinFW0zv4ejGa0R",
+	"WY+X2NWlRuoKWU3+zOO58/fTr0qs6EmopfVf0kepaUoada1K1xPhbWZ5e0V4ep4d7cPUeOtH3eJYivDHRmeOvf8Ag2yW7fxctS4hDbOX4I46lWVWWZfBeBg8ptPZoh31rFXnXyTbsp6OgT4NXprlxxlH7P6Hm5wdWltrVbXh596heN1lGOdXiX0ev1u60qaXOpJQ/m/u",
+	"Pl6dxVpvMZtfae32pqYjbUl1cpP7EfPmWGscG3UWn1O3w9CnqdSP6yEZLy2Z03XBdac6kVyXFHxXieMerpElUoVKMuSefgyb1ivugx3m3tt8vKBZxdOcoPnFtE6Gzmb7yvC5up1qdtStoyxilRzwxwktstvfn8QaEAPqbClO8vKFtSlCM601CLnLhSb8WbryhOyva9pV",
+	"lCVSjNwk6csxbXgzyIyN0KmNiHNMO1SOS+0+ndJzp4hW8ekvX8TONRZPU0alSubmSqriUY8Sj4lL2ilZtK2OtrXitfl8bKjKlcRpXGaW6zJrOF47czXnhn7suT2a2PttZtbadfu+4fDjdcLST8jwK2iSbzbTb/dmv5il4vWLfbe08LTWfMOSlfTSUZw4/Ncz1721nZWU",
+	"Li5lGDljFPnLPgbtB0eNnGpqOprhjR3pw5/8X4I8fULi71fUlJUZ+8+ClSSey6L18TmmK3yar4jy9OnVZsePvO5nw6bCTv7lUaEZZxlylyivMXtanZ3MqE5cco/S4OSfge3cU6fZfQ40oRjV1G43bUc4fj6Lp4s+McKspNyhUbby24vcY6xkmbf9fj+K2Trc1IiPl6P5",
+	"wpfVn9hY6hS+rP7Dze6qf3c/4WVU6n93P+Fm/o0Zf8h1H+w9RX1PP0Zj26H1ZfYcEYVHFPu5/wALL3dT+7n/AAsejRH/ACPUf7D0Ff087xmejTt51tOd7RanBJtwX0ljmfPd3V/u5/ws97sneO01JULmMlb3DUW5ReIS6P06Myy4oiu6fDXH+oZptqzh9up/Vl9h6On0",
+	"Jajbzq20otweHCTxLPT5mvtZoVTSdVfc05O1r5nS4U3w+Mfh9zRxaFe1tL1OncOhUnRb4atPgfvR6/HqiJx1vj5YyOvz1vxuxlqFOMmpQqcUXhxaSwzlub+rWi4x9yD5pc38T6ztxoVOVKlrmlx46FdLvVCPV/Rnjz5PzPi+5rf3VT+Bl8MY7Vi0Ms/VdRMzSZ7fwSFK",
+	"pUjUlCOVTjxT35LOM/ajA6KNheXE1ChZ3FWT5KNKT/kfXdnuwN5cVo1tZi7a3W/cp/pJ+W30V9ppfLTHG7S4647XnUQ9T8mthK30251G49yFw1GDe3uRzl+mfuPOt7yNzRvtR5RrV6tVenT7Ejs7bdpLe3s5aJpMoZ4e7rSp/RpxW3BHHXx8FseHRjOPZPhpxbnOm8JL",
+	"feRwxW195LduUx/R21tWntj/AKxL5vLe75szp1HTmpLodFPTbub3pqH+KSR2R0mdRxdetCPDFRxThjOPHxfmelOnmc4r320XFNV6CqU92llefkcEJyjJShJxkuTi8M+i9hp0bd9w5Nrd8TzkztJw4eFRipLwSWTKs8Z4tcl4vT1K/wA3zao1pfRpTfpBmatLp8rer/Cz",
+	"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",
+}
+IMG_ASSET = nil
+
 sfxOK = {}
 sfxGen = {}
 
@@ -95,21 +201,23 @@ for k, v in pairs(DEFAULTS) do Config[k] = v end
 
 BASE_W, BASE_H = 470, 330
 
-ACCENT  = Color3.fromRGB(255, 138, 43)
-ACCENT2 = Color3.fromRGB(168, 116, 255)
+ACCENT  = Color3.fromRGB(214, 56, 64)
+ACCENT2 = Color3.fromRGB(240, 190, 90)
 C = {
-	BG    = Color3.fromRGB(20, 14, 27),
-	PANEL = Color3.fromRGB(28, 20, 36),
-	ROW   = Color3.fromRGB(42, 30, 52),
-	LINE  = Color3.fromRGB(74, 54, 88),
-	TXT   = Color3.fromRGB(240, 232, 246),
-	DIM   = Color3.fromRGB(150, 132, 164),
-	INK   = Color3.fromRGB(30, 18, 36),
-	STEM  = Color3.fromRGB(94, 122, 72),
+	BG    = Color3.fromRGB(13, 28, 30),
+	PANEL = Color3.fromRGB(20, 38, 38),
+	ROW   = Color3.fromRGB(30, 54, 50),
+	LINE  = Color3.fromRGB(58, 90, 78),
+	TXT   = Color3.fromRGB(244, 246, 240),
+	DIM   = Color3.fromRGB(150, 174, 162),
+	INK   = Color3.fromRGB(14, 26, 26),
+	GOLD  = Color3.fromRGB(240, 190, 90),
+	SNOW  = Color3.fromRGB(238, 244, 240),
+	FIR   = Color3.fromRGB(24, 62, 52),
 }
 
-function halloweenHue(h)
-	return (0.74 + h * 0.30) % 1
+function xmasHue(h)
+	return (0.94 + h * 0.42) % 1
 end
 
 State = {
@@ -542,10 +650,26 @@ function installSfx()
 	end
 end
 
+function installImg()
+	if type(writefile) ~= "function" then return end
+	local g = (type(getgenv) == "function" and getgenv()) or _G
+	local mk = rawget(g, "getcustomasset") or rawget(g, "getsynasset")
+	if type(mk) ~= "function" then return end
+	pcall(function()
+		local path = "BackLockXmas.jpg"
+		writefile(path, b64decode(table.concat(IMG_B64)))
+		local a = mk(path)
+		if a ~= nil then IMG_ASSET = a end
+	end)
+end
+
 introBusy = false
 function playIntro()
 	if introBusy then return end
 	introBusy = true
+	main.Visible = false
+	outfit.Visible = false
+	reopen.Visible = false
 	local rs = game:GetService("RunService")
 	local layer = Instance.new("Frame")
 	layer.Name = "BackLockIntro"
@@ -557,7 +681,7 @@ function playIntro()
 	layer.ZIndex = 200
 	layer.Parent = gui
 
-	local function part(w, h, col, z, r)
+	local function part(parent, w, h, col, z, r)
 		local f = Instance.new("Frame")
 		f.AnchorPoint = Vector2.new(0.5, 0.5)
 		f.Position = UDim2.new(0.5, 0, 0.5, 0)
@@ -566,98 +690,157 @@ function playIntro()
 		f.BackgroundTransparency = 1
 		f.BorderSizePixel = 0
 		f.ZIndex = z
-		f.Parent = layer
+		f.Parent = parent
 		if r then corner(f, r) end
 		return f
 	end
 
-	local function ring(col, z)
-		local f = part(40, 40, col, z, 20)
-		f.BackgroundTransparency = 1
-		local st = Instance.new("UIStroke")
-		st.Thickness = 2
-		st.Color = col
-		st.Transparency = 1
-		st.Parent = f
-		return f, st
+	local img = nil
+	if IMG_ASSET then
+		img = Instance.new("ImageLabel")
+		img.AnchorPoint = Vector2.new(0.5, 0.5)
+		img.Position = UDim2.new(0.38, 0, 0.62, 0)
+		img.Size = UDim2.new(1.7, 0, 1.7, 0)
+		img.Image = IMG_ASSET
+		img.ScaleType = Enum.ScaleType.Crop
+		img.ImageTransparency = 1
+		img.BackgroundTransparency = 1
+		img.ZIndex = 201
+		img.Parent = layer
 	end
 
-	local halo1, halo1s = ring(ACCENT2, 201)
-	local halo2, halo2s = ring(ACCENT, 201)
-	local pump = part(48, 48, ACCENT, 203, 24)
-	local stem = part(4, 9, C.STEM, 204, 1)
-	local eyeL = part(4, 4, C.INK, 204, 1)
-	local eyeR = part(4, 4, C.INK, 204, 1)
-	local mouth = part(14, 3, C.INK, 204, 1)
-	local bar = part(0, 2, ACCENT, 203, 1)
-	bar.Position = UDim2.new(0.5, 0, 0.5, 58)
+	local trees = {}
+	for i = 1, 5 do
+		local t1 = part(layer, 46, 46, C.FIR, 202, 8)
+		local t2 = part(layer, 32, 32, C.FIR, 202, 8)
+		local t3 = part(layer, 7, 16, C.BG, 202, 1)
+		table.insert(trees, { t1, t2, t3 })
+	end
+
+	local stars = {}
+	for i = 1, 10 do
+		table.insert(stars, part(layer, 2, 2, ACCENT2, 203, 1))
+	end
+
+	local flakes = {}
+	for i = 1, 20 do
+		table.insert(flakes, part(layer, 3, 3, C.SNOW, 204, 1))
+	end
+
+	local sled = Instance.new("Frame")
+	sled.AnchorPoint = Vector2.new(0.5, 0.5)
+	sled.Size = UDim2.new(0, 160, 0, 70)
+	sled.BackgroundTransparency = 1
+	sled.ZIndex = 206
+	sled.Parent = layer
+	local sledParts = {}
+	local function sp(w, h, col, x, y, r, rot)
+		local f = part(sled, w, h, col, 206, r)
+		f.Position = UDim2.new(0.5, x, 0.5, y)
+		if rot then f.Rotation = rot end
+		f.BackgroundTransparency = 1
+		table.insert(sledParts, f)
+		return f
+	end
+	sp(64, 3, C.GOLD, 0, 19, 1)
+	sp(10, 10, C.GOLD, 32, 13, 5)
+	sp(58, 17, ACCENT, -6, 9, 8)
+	sp(18, 18, ACCENT, -30, -3, 9)
+	sp(22, 24, ACCENT, -6, -6, 8)
+	sp(13, 13, Color3.fromRGB(238, 204, 178), -6, -17, 6)
+	sp(15, 8, C.SNOW, -6, -12, 4)
+	sp(17, 8, ACCENT, -6, -26, 4)
+	sp(19, 3, C.SNOW, -6, -22, 1)
+	sp(6, 6, C.SNOW, 3, -30, 3)
+	sp(18, 12, Color3.fromRGB(150, 96, 58), 44, 2, 5)
+	sp(10, 9, Color3.fromRGB(150, 96, 58), 42, -7, 4)
+	sp(2, 9, C.GOLD, 39, -14, 1, -28)
+	sp(2, 9, C.GOLD, 45, -14, 1, 28)
+	sp(4, 4, ACCENT, 48, -5, 2)
+	sp(18, 12, Color3.fromRGB(150, 96, 58), 68, 2, 5)
+	sp(10, 9, Color3.fromRGB(150, 96, 58), 66, -7, 4)
+	sp(2, 9, C.GOLD, 63, -14, 1, -28)
+	sp(2, 9, C.GOLD, 69, -14, 1, 28)
+	sp(4, 4, ACCENT, 72, -5, 2)
+	sp(30, 1, C.GOLD, 20, -2, 0, -12)
 
 	local cap = Instance.new("TextLabel")
 	cap.AnchorPoint = Vector2.new(0.5, 0.5)
-	cap.Position = UDim2.new(0.5, 0, 0.5, -66)
-	cap.Size = UDim2.new(0, 220, 0, 24)
+	cap.Position = UDim2.new(0.5, 0, 0.34, 0)
+	cap.Size = UDim2.new(0, 260, 0, 30)
 	cap.BackgroundTransparency = 1
 	cap.Font = Enum.Font.GothamBold
-	cap.TextSize = 15
-	cap.Text = "菜单"
-	cap.TextColor3 = C.TXT
+	cap.TextSize = 19
+	cap.Text = "圣诞快乐"
+	cap.TextColor3 = ACCENT2
 	cap.TextTransparency = 1
-	cap.ZIndex = 205
+	cap.ZIndex = 207
 	cap.Parent = layer
 
-	local dots = {}
-	for k = 1, 8 do
-		local d = part(3, 3, (k % 2 == 0) and ACCENT2 or ACCENT, 202, 1)
-		table.insert(dots, d)
-	end
+	local bar = part(layer, 0, 2, ACCENT2, 207, 1)
+	bar.Position = UDim2.new(0.5, 0, 0.5, 74)
 
-	local DUR = 1.45
+	local DUR = 2.6
 	local t = 0
 	local skip = false
 	local conn
 	conn = rs.RenderStepped:Connect(function(dt)
 		t = t + dt
-		local fi = math.min(t / 0.25, 1)
+		local cam = workspace.CurrentCamera
+		local W = (cam and cam.ViewportSize.X) or 720
+		local H = (cam and cam.ViewportSize.Y) or 1280
+		local fi = math.min(t / 0.3, 1)
 		local fo = math.min((DUR - t) / 0.45, 1)
 		local a = math.max(0, math.min(fi, fo))
-		local grow = math.min(t / 0.5, 1)
-		local sc = 0.55 + 0.45 * grow
-		local spread = math.min(t / 0.9, 1)
-		layer.BackgroundTransparency = 1 - a * 0.94
-		pump.Size = UDim2.new(0, 48 * sc, 0, 48 * sc)
-		pump.BackgroundTransparency = 1 - a
-		stem.Position = UDim2.new(0.5, 0, 0.5, -27 * sc)
-		stem.BackgroundTransparency = 1 - a
-		eyeL.Position = UDim2.new(0.5, -9 * sc, 0.5, -6 * sc)
-		eyeR.Position = UDim2.new(0.5, 9 * sc, 0.5, -6 * sc)
-		mouth.Position = UDim2.new(0.5, 0, 0.5, 10 * sc)
-		eyeL.BackgroundTransparency = 1 - a
-		eyeR.BackgroundTransparency = 1 - a
-		mouth.BackgroundTransparency = 1 - a
-		local r1 = 40 + 210 * spread
-		local r2 = 40 + 150 * math.max(0, math.min((t - 0.18) / 0.9, 1))
-		halo1.Size = UDim2.new(0, r1, 0, r1)
-		halo2.Size = UDim2.new(0, r2, 0, r2)
-		halo1s.Transparency = 1 - a * (1 - spread) * 0.85
-		halo2s.Transparency = 1 - a * (1 - math.max(0, math.min((t - 0.18) / 0.9, 1))) * 0.6
-		for k, d in ipairs(dots) do
-			local ang = (k - 1) * math.pi / 4
-			local dist = 18 + 88 * math.min(t / 1.0, 1)
-			d.Position = UDim2.new(0.5, math.cos(ang) * dist, 0.5, math.sin(ang) * dist)
-			d.BackgroundTransparency = 1 - a * (1 - math.min(t / 1.0, 1)) * 0.9
+		layer.BackgroundTransparency = 1 - a * 0.96
+		if img then
+			img.ImageTransparency = 1 - a * 0.55
+			img.Position = UDim2.new(0.38 + 0.28 * (t / DUR), 0, 0.62 - 0.16 * (t / DUR), 0)
 		end
-		cap.TextTransparency = 1 - a * math.min(t / 0.4, 1)
-		bar.Size = UDim2.new(0, 120 * spread, 0, 2)
+		for i, g in ipairs(trees) do
+			local bx = (i - 1) * (W / 4) - 30
+			g[1].Position = UDim2.new(0, bx, 0, H * 0.84)
+			g[2].Position = UDim2.new(0, bx, 0, H * 0.80)
+			g[3].Position = UDim2.new(0, bx, 0, H * 0.88)
+			g[1].BackgroundTransparency = 1 - a * 0.85
+			g[2].BackgroundTransparency = 1 - a * 0.85
+			g[3].BackgroundTransparency = 1 - a * 0.85
+		end
+		for i, st in ipairs(stars) do
+			local sx = ((i * 97) % 100) / 100 * W
+			local sy = ((i * 53) % 100) / 100 * H * 0.55
+			st.Position = UDim2.new(0, sx, 0, sy)
+			st.BackgroundTransparency = 1 - a * (0.4 + 0.4 * math.abs(math.sin(t * 2 + i)))
+		end
+		for i, f in ipairs(flakes) do
+			local fx = ((i * 71) % 100) / 100 * W
+			local fy = ((i * 43) % 100) / 100 * H + t * (60 + i * 4)
+			fy = fy % H
+			f.Position = UDim2.new(0, fx + math.sin(t * 1.4 + i) * 9, 0, fy)
+			f.BackgroundTransparency = 1 - a * 0.75
+		end
+		local prog = math.min(t / DUR, 1)
+		sled.Position = UDim2.new(0, -180 + (W + 360) * prog, 0,
+			H * 0.80 - H * 0.16 * prog + math.sin(t * 5) * 6)
+		sled.Rotation = -4 + math.sin(t * 5) * 2
+		for _, f in ipairs(sledParts) do
+			f.BackgroundTransparency = 1 - a
+		end
+		cap.TextTransparency = 1 - a * math.min(t / 0.5, 1)
+		bar.Size = UDim2.new(0, 150 * prog, 0, 2)
 		bar.BackgroundTransparency = 1 - a
 		if t >= DUR or skip then
 			conn:Disconnect()
 			pcall(function() layer:Destroy() end)
+			main.Visible = true
+			outfit.Visible = State.OutfitOpen
 			introBusy = false
 		end
 	end)
 	layer.InputBegan:Connect(function() skip = true end)
 	playSfx("open")
 end
+
 
 reopen = button(gui, "菜单", UDim2.new(0, 38, 0, 38), ACCENT)
 reopen.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -685,31 +868,23 @@ title.Active = true
 corner(title, 10)
 title.Parent = main
 hlMark = Instance.new("Frame")
-hlMark.Size = UDim2.new(0, 11, 0, 11)
-hlMark.Position = UDim2.new(0, 11, 0, 10)
-hlMark.BackgroundColor3 = ACCENT
-hlMark.ZIndex = 2
+hlMark.AnchorPoint = Vector2.new(0.5, 0.5)
+hlMark.Position = UDim2.new(0, 15, 0, 15)
+hlMark.Size = UDim2.new(0, 4, 0, 4)
+hlMark.BackgroundColor3 = ACCENT2
+hlMark.ZIndex = 3
 hlMark.Parent = title
-corner(hlMark, 6)
-hlStem = Instance.new("Frame")
-hlStem.Size = UDim2.new(0, 3, 0, 5)
-hlStem.Position = UDim2.new(0, 15, 0, 6)
-hlStem.BackgroundColor3 = C.STEM
-hlStem.ZIndex = 2
-hlStem.Parent = title
-corner(hlStem, 1)
-hlEyeL = Instance.new("Frame")
-hlEyeL.Size = UDim2.new(0, 2, 0, 2)
-hlEyeL.Position = UDim2.new(0, 14, 0, 14)
-hlEyeL.BackgroundColor3 = C.INK
-hlEyeL.ZIndex = 3
-hlEyeL.Parent = title
-hlEyeR = Instance.new("Frame")
-hlEyeR.Size = UDim2.new(0, 2, 0, 2)
-hlEyeR.Position = UDim2.new(0, 18, 0, 14)
-hlEyeR.BackgroundColor3 = C.INK
-hlEyeR.ZIndex = 3
-hlEyeR.Parent = title
+corner(hlMark, 2)
+for i = 1, 3 do
+	local ln = Instance.new("Frame")
+	ln.AnchorPoint = Vector2.new(0.5, 0.5)
+	ln.Position = UDim2.new(0, 15, 0, 15)
+	ln.Size = UDim2.new(0, 15, 0, 1.5)
+	ln.Rotation = (i - 1) * 60
+	ln.BackgroundColor3 = C.SNOW
+	ln.ZIndex = 2
+	ln.Parent = title
+end
 tLabel = label(title, "菜单", 30, 11)
 tLabel.Position = UDim2.new(0, 28, 0, 0)
 tLabel.Size = UDim2.new(1, -92, 0, 30)
@@ -2579,7 +2754,7 @@ function updateRing(dt)
 		destroyRing()
 		ringFolder = createRing()
 	end
-	local col = Color3.fromHSV(halloweenHue(State.Hue), 0.72, 1)
+	local col = Color3.fromHSV(xmasHue(State.Hue), 0.72, 1)
 	local R  = Config.Range
 	local cx, cz = h.Position.X, h.Position.Z
 	local y  = groundY(h, char()) + Config.RingHeight + 0.06
@@ -2796,7 +2971,7 @@ function updateDraw(dt)
 					rec = { c = c }
 					drawCache[p] = rec
 				end
-				local col = Color3.fromHSV(halloweenHue((State.Hue + ((p.UserId or 0) % 20) / 40) % 1), 0.72, 1)
+				local col = Color3.fromHSV(xmasHue((State.Hue + ((p.UserId or 0) % 20) / 40) % 1), 0.72, 1)
 
 				if State.DrawHL then
 					if not rec.hl or not rec.hl.Parent then
@@ -2969,7 +3144,7 @@ function updateAim(dt)
 	if not cam or not h then return end
 
 	local t = os.clock()
-	aimStroke.Color = Color3.fromHSV(halloweenHue(State.Hue), 0.72, 1)
+	aimStroke.Color = Color3.fromHSV(xmasHue(State.Hue), 0.72, 1)
 	aimStroke.Transparency = 0.2 + 0.25 * math.sin(t * 3)
 	aimRing.Rotation = (aimRing.Rotation + dt * 8) % 360
 
@@ -3302,6 +3477,7 @@ end
 if playIntro then
 	task.spawn(function()
 		pcall(installSfx)
+		pcall(installImg)
 		playIntro()
 	end)
 end
