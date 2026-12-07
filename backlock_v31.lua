@@ -168,6 +168,9 @@ State = {
 	AimManualUntil = 0,
 	AimGraceUntil = 0,
 	AimLastP     = nil,
+	AimLockP     = nil,
+	AimLockWP    = nil,
+	AimLockT     = 0,
 	DrawRaySide  = "top",
 	DrawBox      = false,
 	DrawDist     = false,
@@ -2669,6 +2672,9 @@ bReset.MouseButton1Click:Connect(function()
 	State.AimManualUntil = 0
 	State.AimGraceUntil = 0
 	State.AimLastP = nil
+	State.AimLockP = nil
+	State.AimLockWP = nil
+	State.AimLockT = 0
 	State.DrawRaySide = "top"
 	State.DrawBox = false
 	State.DrawDist = false
@@ -2756,6 +2762,9 @@ tgAim = toggle(gAim, "开启辅瞄", false, function(v)
 	State.AimManualUntil = 0
 	State.AimGraceUntil = 0
 	State.AimLastP = nil
+	State.AimLockP = nil
+	State.AimLockWP = nil
+	State.AimLockT = 0
 	aimScanAcc = AIM_SCAN
 	State.AimCurR = Config.AimRadius
 	aimRing.Visible = v
@@ -3165,6 +3174,9 @@ UIS.InputEnded:Connect(function(i)
 		State.AimManualUntil = 0
 		State.AimGraceUntil = 0
 		State.AimLastP = nil
+	State.AimLockP = nil
+	State.AimLockWP = nil
+	State.AimLockT = 0
 	end
 end)
 
@@ -4652,7 +4664,7 @@ end
 
 AIM_SCAN = 0.10
 AIM_NEAR_RATIO = 0.82
-AIM_GRACE = 0.35
+AIM_GRACE = 1.20
 AIM_MANUAL_HOLD = 0.25
 
 aimScanAcc = AIM_SCAN
@@ -4667,6 +4679,12 @@ function clearAimCam()
 	State.AimFP = nil
 	State.AimWP = nil
 	State.AimGraceUntil = 0
+	State.AimLastP = nil
+	State.AimLockP = nil
+	State.AimLockWP = nil
+	State.AimLockT = 0
+	State.AimTarget = nil
+	State.AimRec = nil
 	coverCache = {}
 	coverBlock = 0
 end
@@ -4674,6 +4692,16 @@ end
 function fixedRing()
 	State.AimCurR = Config.AimRadius
 	aimRing.Size = UDim2.new(0, Config.AimRadius * 2, 0, Config.AimRadius * 2)
+end
+
+function setAimLock(r, t)
+	State.AimLockP = r.p
+	State.AimLockWP = r.wp
+	State.AimLockT = t
+	State.AimLastP = r.p
+	State.AimTarget = r.p
+	State.AimGraceUntil = 0
+	coverBlock = 0
 end
 
 function updateAim(dt)
@@ -4698,9 +4726,6 @@ function updateAim(dt)
 
 	local maxR = Config.AimRadius
 	if State.AimTouch and not State.AimHolding then
-		State.AimTarget = nil
-		State.AimRec = nil
-		State.AimLastP = nil
 		clearAimCam()
 		if State.AimDyn then smoothRing(maxR, dt) else fixedRing() end
 		return
@@ -4751,21 +4776,19 @@ function updateAim(dt)
 	end
 
 	local cur = nil
-	if State.AimTarget then
-		local r = makeRec(State.AimTarget)
-		if r then
-			cur = r
-			State.AimGraceUntil = 0
+	if State.AimLockP then
+		cur = makeRec(State.AimLockP)
+		if cur then
+			local blocked = State.AimCover and covered(cur.wp, cur.c)
+			if blocked then
+				if State.AimGraceUntil == 0 then State.AimGraceUntil = t + AIM_GRACE end
+			else
+				State.AimLockWP = cur.wp
+				State.AimLockT = t
+				State.AimGraceUntil = 0
+			end
 		else
 			if State.AimGraceUntil == 0 then State.AimGraceUntil = t + AIM_GRACE end
-			if t < State.AimGraceUntil and State.AimRec then
-				cur = State.AimRec
-			else
-				State.AimLastP = State.AimTarget
-				State.AimTarget = nil
-				State.AimGraceUntil = 0
-				aimScanAcc = AIM_SCAN
-			end
 		end
 	end
 
@@ -4774,22 +4797,7 @@ function updateAim(dt)
 	local doScan = aimScanAcc >= AIM_SCAN
 	if doScan then
 		aimScanAcc = 0
-		if cur and State.AimCover then
-			if covered(cur.wp, cur.c) then
-				coverBlock = coverBlock + AIM_SCAN
-				if coverBlock > 0.45 then
-					State.AimLastP = State.AimTarget
-					State.AimTarget = nil
-					cur = nil
-					aimScanAcc = AIM_SCAN
-				end
-			else
-				coverBlock = 0
-			end
-		else
-			coverBlock = 0
-		end
-		if cur and manual then
+		if manual then
 			local best = nil
 			for _, p in ipairs(Players:GetPlayers()) do
 				local r = makeRec(p)
@@ -4799,14 +4807,8 @@ function updateAim(dt)
 					end
 				end
 			end
-			if best and best.p ~= cur.p then
-				State.AimLastP = cur.p
-				State.AimTarget = best.p
-				cur = best
-				State.AimWP = nil
-			end
-		end
-		if cur and State.AimNear and not manual then
+			if best and best.p ~= State.AimLockP then setAimLock(best, t) end
+		elseif cur and State.AimNear then
 			local best = nil
 			for _, p in ipairs(Players:GetPlayers()) do
 				local r = makeRec(p)
@@ -4815,21 +4817,17 @@ function updateAim(dt)
 					if not best or r.d3 < best.d3 then best = r end
 				end
 			end
-			if best then
-				State.AimTarget = best.p
-				cur = best
-				State.AimWP = nil
-			end
+			if best then setAimLock(best, t) end
 		end
 	end
 
-	if not State.AimTarget and doScan then
+	local expired = State.AimGraceUntil > 0 and t >= State.AimGraceUntil
+	if (not State.AimLockP or expired) and doScan and not manual then
 		local prev = State.AimLastP and makeRec(State.AimLastP)
+		local pick = nil
 		if prev and prev.onScreen and prev.d2 <= Config.AimRadius
 			and (not State.AimCover or not covered(prev.wp, prev.c)) then
-			cur = prev
-			State.AimTarget = prev.p
-			State.AimWP = nil
+			pick = prev
 		else
 			local bestKey = math.huge
 			for _, p in ipairs(Players:GetPlayers()) do
@@ -4837,23 +4835,24 @@ function updateAim(dt)
 				if r and r.onScreen and r.d2 <= Config.AimRadius then
 					if not State.AimCover or not covered(r.wp, r.c) then
 						local key = (State.AimMode == "near" or State.AimNear) and r.d3 or r.d2
-						if key < bestKey then bestKey, cur = key, r end
+						if key < bestKey then bestKey, pick = key, r end
 					end
 				end
 			end
-			if cur then
-				State.AimTarget = cur.p
-				State.AimWP = nil
-			end
 		end
-		State.AimLastP = nil
+		if pick then
+			setAimLock(pick, t)
+		else
+			State.AimGraceUntil = t + AIM_GRACE
+		end
 	end
 
 	State.AimRec = cur
-	if cur then
-		if State.AimDyn then smoothRing(targetScreenRadius(cur, cam), dt) else fixedRing() end
+	local wp = State.AimLockWP
+	if State.AimDyn then
+		if wp then smoothRing(targetScreenRadius({ wp = wp }, cam), dt) else smoothRing(maxR, dt) end
 	else
-		if State.AimDyn then smoothRing(maxR, dt) else fixedRing() end
+		fixedRing()
 	end
 end
 
@@ -4867,18 +4866,15 @@ RunService:BindToRenderStep("BackLockAimCam", Enum.RenderPriority.Camera.Value +
 		clearAimCam()
 		return
 	end
-	local rec = State.AimRec
 	local cam = workspace.CurrentCamera
 	local h = hrp()
-	if not rec or not cam or not h then
-		clearAimCam()
-		return
-	end
+	if not cam or not h then return end
+	local wp = State.AimLockWP
+	if not wp then return end
 	local focus = h.Position + Vector3.new(0, 1.5, 0)
-	local wp = rec.wp or rec.tH.Position
 	if State.AimWP == nil then State.AimWP = wp end
 	State.AimWP = State.AimWP:Lerp(wp, math.clamp(dt * 25, 0, 1))
-	wp = State.AimWP
+	local aim = State.AimWP
 	if State.AimFP == nil then
 		local rel = cam.CFrame.Position - focus
 		State.AimFP = rel.Magnitude < 1.2
@@ -4889,15 +4885,15 @@ RunService:BindToRenderStep("BackLockAimCam", Enum.RenderPriority.Camera.Value +
 	local alpha = math.clamp((1 - Config.AimSmooth) * Config.AimSpeed * dt, 0.01, 1)
 	if State.AimManualUntil > os.clock() then alpha = alpha * 0.25 end
 	if State.AimFP then
-		local desired = CFrame.lookAt(cam.CFrame.Position, wp)
+		local desired = CFrame.lookAt(cam.CFrame.Position, aim)
 		local rot = (State.AimCamCF and State.AimCamCF.Rotation or cam.CFrame.Rotation):Lerp(desired.Rotation, alpha)
 		State.AimCamCF = CFrame.new(cam.CFrame.Position) * rot
 		cam.CFrame = State.AimCamCF
 	else
-		local flat = Vector3.new(wp.X - focus.X, 0, wp.Z - focus.Z)
+		local flat = Vector3.new(aim.X - focus.X, 0, aim.Z - focus.Z)
 		if flat.Magnitude < 1e-3 then flat = Vector3.new(0, 0, 1) end
 		local camPos = focus - flat.Unit * State.AimCamDist + Vector3.new(0, State.AimCamLift, 0)
-		local desired = CFrame.lookAt(camPos, wp)
+		local desired = CFrame.lookAt(camPos, aim)
 		State.AimCamCF = State.AimCamCF:Lerp(desired, alpha)
 		cam.CFrame = State.AimCamCF
 	end
@@ -4967,7 +4963,7 @@ end
 function updateAutoRotate()
 	local c = char()
 	local hum = c and c:FindFirstChildOfClass("Humanoid")
-	if hum then hum.AutoRotate = not (State.Aim and State.AimFace and State.AimRec ~= nil) end
+	if hum then hum.AutoRotate = not (State.Aim and State.AimFace and State.AimLockWP ~= nil) end
 end
 
 function updateFly(dt)
@@ -5050,6 +5046,9 @@ shutdownFeatures = function()
 	State.AimManualUntil = 0
 	State.AimGraceUntil = 0
 	State.AimLastP = nil
+	State.AimLockP = nil
+	State.AimLockWP = nil
+	State.AimLockT = 0
 	State.DrawBox = false
 	State.DrawDist = false
 	State.InfJump = false
