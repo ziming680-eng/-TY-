@@ -162,11 +162,12 @@ State = {
 	AimLeak      = false,
 	AimFace      = true,
 	AimNear      = false,
+	AimDyn       = true,
 	AimFP        = nil,
 	AimWP        = nil,
-	AimSwitchAt  = 0,
-	AimSwipeAcc  = 0,
-	AimSwitchReq = false,
+	AimManualUntil = 0,
+	AimGraceUntil = 0,
+	AimLastP     = nil,
 	DrawRaySide  = "top",
 	DrawBox      = false,
 	DrawDist     = false,
@@ -218,11 +219,34 @@ function pad(p, l, r, t, b)
 	u.Parent = p
 end
 
+MC_FACE = nil
+pcall(function()
+	MC_FACE = Font.new("rbxasset://fonts/families/PressStart2P.json")
+end)
+if not MC_FACE then
+	pcall(function() MC_FACE = Font.fromEnum(Enum.Font.Arcade) end)
+end
+
+function applyMC(o)
+	if not o then return end
+	if MC_FACE then
+		pcall(function() o.FontFace = MC_FACE end)
+	else
+		pcall(function() o.Font = Enum.Font.Arcade end)
+	end
+	pcall(function()
+		if o.TextStrokeTransparency >= 0.99 then
+			o.TextStrokeColor3 = Color3.fromRGB(9, 8, 20)
+			o.TextStrokeTransparency = 0.5
+		end
+	end)
+end
+
 function label(parent, text, h, size, dim)
 	local t = Instance.new("TextLabel")
 	t.Size = UDim2.new(1, 0, 0, h or 18)
 	t.BackgroundTransparency = 1
-	t.Font = Enum.Font.Gotham
+	applyMC(t)
 	t.TextSize = size or 10
 	t.TextColor3 = dim and C.DIM or C.TXT
 	t.TextXAlignment = Enum.TextXAlignment.Left
@@ -245,7 +269,7 @@ function caption(parent, text)
 	bar.Parent = f
 	local t = label(f, "  " .. text, 16, 9, true)
 	t.TextColor3 = ACCENT
-	t.Font = Enum.Font.GothamBold
+	applyMC(t)
 	return f
 end
 
@@ -254,7 +278,7 @@ function button(parent, text, size, bg)
 	b.Size = size or UDim2.new(1, 0, 0, 26)
 	b.BackgroundColor3 = bg or C.ROW
 	b.TextColor3 = C.TXT
-	b.Font = Enum.Font.GothamMedium
+	applyMC(b)
 	b.TextSize = 10
 	b.Text = text
 	b.AutoButtonColor = true
@@ -348,7 +372,7 @@ function slider(parent, cap, min, max, default, fmt, cb)
 	box.Size = UDim2.new(0, 66, 0, 18)
 	box.BackgroundColor3 = C.BG
 	box.TextColor3 = ACCENT
-	box.Font = Enum.Font.GothamBold
+	applyMC(box)
 	box.TextSize = 10
 	box.TextXAlignment = Enum.TextXAlignment.Right
 	box.ClearTextOnFocus = false
@@ -424,7 +448,7 @@ function numberInput(parent, cap, default, cb)
 	box.Size = UDim2.new(0, 96, 0, 18)
 	box.BackgroundColor3 = C.BG
 	box.TextColor3 = ACCENT
-	box.Font = Enum.Font.GothamBold
+	applyMC(box)
 	box.TextSize = 10
 	box.TextXAlignment = Enum.TextXAlignment.Right
 	box.PlaceholderText = "任意数值"
@@ -2520,7 +2544,7 @@ function refreshPlayers()
 		if sel then
 			b.BackgroundColor3 = ACCENT
 			b.TextColor3 = C.INK
-			b.Font = Enum.Font.GothamBold
+			applyMC(b)
 		end
 		b.MouseButton1Click:Connect(function()
 			State.Target = player
@@ -2601,7 +2625,7 @@ bReset.MouseButton1Click:Connect(function()
 	tgAim.Set(false, false); tgAimTouch.Set(false, false); tgAimTeam.Set(false, false)
 	tgAimCover.Set(false, false)
 	tgAimLeak.Set(false, false)
-	tgAimFace.Set(true, false); tgAimNear.Set(false, false)
+	tgAimFace.Set(true, false); tgAimNear.Set(false, false); tgAimDyn.Set(true, false)
 	tgSfx.Set(true, false)
 	tgDrawBox.Set(false, false); tgDrawDist.Set(false, false)
 	tgInfJump.Set(false, false); tgNoclip.Set(false, false)
@@ -2639,11 +2663,12 @@ bReset.MouseButton1Click:Connect(function()
 	State.AimLeak = false
 	State.AimFace = true
 	State.AimNear = false
+	State.AimDyn = true
 	State.AimFP = nil
 	State.AimWP = nil
-	State.AimSwitchAt = 0
-	State.AimSwipeAcc = 0
-	State.AimSwitchReq = false
+	State.AimManualUntil = 0
+	State.AimGraceUntil = 0
+	State.AimLastP = nil
 	State.DrawRaySide = "top"
 	State.DrawBox = false
 	State.DrawDist = false
@@ -2728,9 +2753,9 @@ tgAim = toggle(gAim, "开启辅瞄", false, function(v)
 	State.AimTarget = nil
 	State.AimRec = nil
 	clearAimCam()
-	State.AimSwitchAt = 0
-	State.AimSwipeAcc = 0
-	State.AimSwitchReq = false
+	State.AimManualUntil = 0
+	State.AimGraceUntil = 0
+	State.AimLastP = nil
 	aimScanAcc = AIM_SCAN
 	State.AimCurR = Config.AimRadius
 	aimRing.Visible = v
@@ -2768,6 +2793,11 @@ tgAimNear = toggle(gAim, "距离检测", false, function(v)
 	State.AimTarget = nil
 	State.AimRec = nil
 	clearAimCam()
+end)
+tgAimDyn = toggle(gAim, "动态范围圈", true, function(v)
+	State.AimDyn = v
+	State.AimCurR = Config.AimRadius
+	if not v then aimRing.Rotation = 0 end
 end)
 
 caption(gAim, "锁定目标方式")
@@ -3132,33 +3162,28 @@ UIS.InputEnded:Connect(function(i)
 		State.AimTarget = nil
 		State.AimRec = nil
 		clearAimCam()
-		State.AimSwitchAt = 0
+		State.AimManualUntil = 0
+		State.AimGraceUntil = 0
+		State.AimLastP = nil
 	end
 end)
 
 UIS.InputChanged:Connect(function(i)
 	if not State.Aim or aimSetLayer.Visible or State.AimHolding then return end
-	local dx, dy = 0, 0
+	local d = 0
 	if i.UserInputType == Enum.UserInputType.MouseMovement then
-		local d = i.Delta
-		if d then dx, dy = math.abs(d.X), math.abs(d.Y) end
+		local q = i.Delta
+		if q then d = math.abs(q.X) + math.abs(q.Y) end
 	elseif i.UserInputType == Enum.UserInputType.Touch then
 		local q = i.Position
 		if q then
-			if lastAimTouch then
-				dx = math.abs(q.X - lastAimTouch.X)
-				dy = math.abs(q.Y - lastAimTouch.Y)
-			end
-			lastAimTouch = q
+			if lastAimTouch then d = (Vector2.new(q.X, q.Y) - lastAimTouch).Magnitude end
+			lastAimTouch = Vector2.new(q.X, q.Y)
 		end
 	else
 		return
 	end
-	State.AimSwipeAcc = State.AimSwipeAcc + dx + dy
-	if State.AimSwipeAcc >= AIM_SWIPE then
-		State.AimSwipeAcc = 0
-		State.AimSwitchReq = true
-	end
+	if d > 12 then State.AimManualUntil = os.clock() + AIM_MANUAL_HOLD end
 end)
 UIS.InputEnded:Connect(function(i)
 	if i.UserInputType == Enum.UserInputType.Touch then lastAimTouch = nil end
@@ -3178,7 +3203,7 @@ function speedStepper(parent, cap, default, onChange)
 	box.Position = UDim2.new(0, 100, 0, 2)
 	box.BackgroundColor3 = C.BG
 	box.TextColor3 = ACCENT
-	box.Font = Enum.Font.GothamBold
+	applyMC(box)
 	box.TextSize = 10
 	box.TextXAlignment = Enum.TextXAlignment.Center
 	box.ClearTextOnFocus = false
@@ -3466,7 +3491,7 @@ else
 	setFlyJoyPos(vp and Vector2.new(vp.X * 0.9, vp.Y * 0.6) or Vector2.new(900, 500))
 end
 
-GH ={ gMain = 410, gTarget = 140, gTune = 204, gFlags = 408, gDraw = 232, gDrawTeam = 232, gAim = 640, gAimTeam = 262 }
+GH ={ gMain = 410, gTarget = 140, gTune = 204, gFlags = 408, gDraw = 232, gDrawTeam = 232, gAim = 674, gAimTeam = 262 }
 
 function reflow(W)
 	local inner = W - 14
@@ -3690,6 +3715,20 @@ reopen.MouseButton1Click:Connect(function()
 end)
 
 applySize()
+
+local function mcSweep()
+	for _, o in ipairs(gui:GetDescendants()) do
+		if o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox") then
+			applyMC(o)
+		end
+	end
+end
+mcSweep()
+gui.DescendantAdded:Connect(function(o)
+	if o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox") then
+		applyMC(o)
+	end
+end)
 
 do
 	local Players = game:GetService("Players")
@@ -4374,10 +4413,7 @@ function distLabel()
 	t.TextStrokeColor3 = C.INK
 	t.TextStrokeTransparency = 0
 	t.ZIndex = 40
-	local fnt = nil
-	pcall(function() fnt = Enum.Font.Arcade end)
-	if not fnt then pcall(function() fnt = Enum.Font.Code end) end
-	t.Font = fnt or Enum.Font.GothamBold
+	applyMC(t)
 	t.Parent = gui
 	return t
 end
@@ -4387,7 +4423,7 @@ function nameLabel()
 	t.Name = "BackLockName"
 	t.AnchorPoint = Vector2.new(0.5, 0.5)
 	t.BackgroundTransparency = 1
-	t.Font = Enum.Font.GothamBold
+	applyMC(t)
 	t.TextSize = 12
 	t.TextStrokeColor3 = C.INK
 	t.TextStrokeTransparency = 0
@@ -4616,8 +4652,8 @@ end
 
 AIM_SCAN = 0.10
 AIM_NEAR_RATIO = 0.82
-AIM_SWIPE = 90
-AIM_MANUAL = 0.40
+AIM_GRACE = 0.35
+AIM_MANUAL_HOLD = 0.25
 
 aimScanAcc = AIM_SCAN
 coverCache = {}
@@ -4630,8 +4666,14 @@ function clearAimCam()
 	State.AimCamLift = nil
 	State.AimFP = nil
 	State.AimWP = nil
+	State.AimGraceUntil = 0
 	coverCache = {}
 	coverBlock = 0
+end
+
+function fixedRing()
+	State.AimCurR = Config.AimRadius
+	aimRing.Size = UDim2.new(0, Config.AimRadius * 2, 0, Config.AimRadius * 2)
 end
 
 function updateAim(dt)
@@ -4644,16 +4686,23 @@ function updateAim(dt)
 	if not cam or not h then return end
 
 	local t = os.clock()
-	aimStroke.Color = Color3.fromHSV(xmasHue(State.Hue), 0.72, 1)
-	aimStroke.Transparency = 0.2 + 0.25 * math.sin(t * 3)
-	aimRing.Rotation = (aimRing.Rotation + dt * 8) % 360
+	if State.AimDyn then
+		aimStroke.Color = Color3.fromHSV(xmasHue(State.Hue), 0.72, 1)
+		aimStroke.Transparency = 0.2 + 0.25 * math.sin(t * 3)
+		aimRing.Rotation = (aimRing.Rotation + dt * 8) % 360
+	else
+		aimStroke.Color = ACCENT
+		aimStroke.Transparency = 0.35
+		aimRing.Rotation = 0
+	end
 
 	local maxR = Config.AimRadius
 	if State.AimTouch and not State.AimHolding then
 		State.AimTarget = nil
 		State.AimRec = nil
+		State.AimLastP = nil
 		clearAimCam()
-		smoothRing(maxR * (0.97 + 0.03 * math.sin(t * 4)), dt)
+		if State.AimDyn then smoothRing(maxR, dt) else fixedRing() end
 		return
 	end
 
@@ -4703,40 +4752,59 @@ function updateAim(dt)
 
 	local cur = nil
 	if State.AimTarget then
-		cur = makeRec(State.AimTarget)
-		if not cur then
-			State.AimTarget = nil
-			clearAimCam()
+		local r = makeRec(State.AimTarget)
+		if r then
+			cur = r
+			State.AimGraceUntil = 0
+		else
+			if State.AimGraceUntil == 0 then State.AimGraceUntil = t + AIM_GRACE end
+			if t < State.AimGraceUntil and State.AimRec then
+				cur = State.AimRec
+			else
+				State.AimLastP = State.AimTarget
+				State.AimTarget = nil
+				State.AimGraceUntil = 0
+				aimScanAcc = AIM_SCAN
+			end
 		end
 	end
 
-	if State.AimSwitchReq then
-		State.AimSwitchReq = false
-		State.AimSwitchAt = t + AIM_MANUAL
-		State.AimTarget = nil
-		cur = nil
-		clearAimCam()
-	end
-
-	local manual = State.AimSwitchAt > t
+	local manual = State.AimManualUntil > t
 	aimScanAcc = aimScanAcc + dt
-	local step = manual and (AIM_SCAN * 0.5) or AIM_SCAN
-	local doScan = aimScanAcc >= step
+	local doScan = aimScanAcc >= AIM_SCAN
 	if doScan then
 		aimScanAcc = 0
 		if cur and State.AimCover then
 			if covered(cur.wp, cur.c) then
-				coverBlock = coverBlock + step
+				coverBlock = coverBlock + AIM_SCAN
 				if coverBlock > 0.45 then
+					State.AimLastP = State.AimTarget
 					State.AimTarget = nil
 					cur = nil
-					clearAimCam()
+					aimScanAcc = AIM_SCAN
 				end
 			else
 				coverBlock = 0
 			end
 		else
 			coverBlock = 0
+		end
+		if cur and manual then
+			local best = nil
+			for _, p in ipairs(Players:GetPlayers()) do
+				local r = makeRec(p)
+				if r and r.onScreen and r.d2 <= Config.AimRadius then
+					if not State.AimCover or not covered(r.wp, r.c) then
+						if not best or r.d2 < best.d2 then best = r end
+					end
+				end
+			end
+			if best and best.p ~= cur.p then
+				State.AimLastP = cur.p
+				State.AimTarget = best.p
+				cur = best
+				State.AimWP = nil
+			end
 		end
 		if cur and State.AimNear and not manual then
 			local best = nil
@@ -4751,34 +4819,41 @@ function updateAim(dt)
 				State.AimTarget = best.p
 				cur = best
 				State.AimWP = nil
-				clearAimCam()
 			end
 		end
 	end
 
 	if not State.AimTarget and doScan then
-		local bestKey = math.huge
-		for _, p in ipairs(Players:GetPlayers()) do
-			local r = makeRec(p)
-			if r and r.onScreen and r.d2 <= Config.AimRadius then
-				if not State.AimCover or not covered(r.wp, r.c) then
-					local key = (State.AimMode == "near" or State.AimNear) and r.d3 or r.d2
-					if key < bestKey then bestKey, cur = key, r end
+		local prev = State.AimLastP and makeRec(State.AimLastP)
+		if prev and prev.onScreen and prev.d2 <= Config.AimRadius
+			and (not State.AimCover or not covered(prev.wp, prev.c)) then
+			cur = prev
+			State.AimTarget = prev.p
+			State.AimWP = nil
+		else
+			local bestKey = math.huge
+			for _, p in ipairs(Players:GetPlayers()) do
+				local r = makeRec(p)
+				if r and r.onScreen and r.d2 <= Config.AimRadius then
+					if not State.AimCover or not covered(r.wp, r.c) then
+						local key = (State.AimMode == "near" or State.AimNear) and r.d3 or r.d2
+						if key < bestKey then bestKey, cur = key, r end
+					end
 				end
 			end
+			if cur then
+				State.AimTarget = cur.p
+				State.AimWP = nil
+			end
 		end
-		if cur then
-			State.AimTarget = cur.p
-			State.AimWP = nil
-		end
+		State.AimLastP = nil
 	end
 
 	State.AimRec = cur
 	if cur then
-		smoothRing(targetScreenRadius(cur, cam), dt)
+		if State.AimDyn then smoothRing(targetScreenRadius(cur, cam), dt) else fixedRing() end
 	else
-		clearAimCam()
-		smoothRing(maxR * (0.97 + 0.03 * math.sin(t * 4)), dt)
+		if State.AimDyn then smoothRing(maxR, dt) else fixedRing() end
 	end
 end
 
@@ -4789,10 +4864,6 @@ RunService:BindToRenderStep("BackLockAimCam", Enum.RenderPriority.Camera.Value +
 		return
 	end
 	if State.AimTouch and not State.AimHolding then
-		clearAimCam()
-		return
-	end
-	if State.AimSwitchAt > os.clock() then
 		clearAimCam()
 		return
 	end
@@ -4816,6 +4887,7 @@ RunService:BindToRenderStep("BackLockAimCam", Enum.RenderPriority.Camera.Value +
 		State.AimCamCF = cam.CFrame
 	end
 	local alpha = math.clamp((1 - Config.AimSmooth) * Config.AimSpeed * dt, 0.01, 1)
+	if State.AimManualUntil > os.clock() then alpha = alpha * 0.25 end
 	if State.AimFP then
 		local desired = CFrame.lookAt(cam.CFrame.Position, wp)
 		local rot = (State.AimCamCF and State.AimCamCF.Rotation or cam.CFrame.Rotation):Lerp(desired.Rotation, alpha)
@@ -4972,11 +5044,12 @@ shutdownFeatures = function()
 	State.AimLeak = false
 	State.AimFace = true
 	State.AimNear = false
+	State.AimDyn = true
 	State.AimFP = nil
 	State.AimWP = nil
-	State.AimSwitchAt = 0
-	State.AimSwipeAcc = 0
-	State.AimSwitchReq = false
+	State.AimManualUntil = 0
+	State.AimGraceUntil = 0
+	State.AimLastP = nil
 	State.DrawBox = false
 	State.DrawDist = false
 	State.InfJump = false
@@ -5011,7 +5084,7 @@ shutdownFeatures = function()
 	tgAimTeam.Set(false, false)
 	tgAimCover.Set(false, false)
 	tgAimLeak.Set(false, false)
-	tgAimFace.Set(true, false); tgAimNear.Set(false, false)
+	tgAimFace.Set(true, false); tgAimNear.Set(false, false); tgAimDyn.Set(true, false)
 	tgDrawBox.Set(false, false); tgDrawDist.Set(false, false)
 	tgInfJump.Set(false, false); tgNoclip.Set(false, false)
 	tgLockHeight.Set(false, false)
