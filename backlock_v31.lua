@@ -171,6 +171,9 @@ State = {
 	AimLockP     = nil,
 	AimLockWP    = nil,
 	AimLockT     = 0,
+	AimScriptable = false,
+	AimPrevCamType = nil,
+	AimYawBias   = 0,
 	DrawRaySide  = "top",
 	DrawBox      = false,
 	DrawDist     = false,
@@ -2656,6 +2659,7 @@ bReset.MouseButton1Click:Connect(function()
 	State.Aim = false
 	State.AimTouch = false
 	State.AimHolding = false
+	applyAimCameraMode(false)
 	State.AimTarget = nil
 	State.AimRec = nil
 	State.AimCamCF = nil
@@ -3165,37 +3169,42 @@ UIS.InputBegan:Connect(function(i)
 end)
 
 UIS.InputEnded:Connect(function(i)
-	if i.UserInputType == Enum.UserInputType.MouseButton1
-		or i.UserInputType == Enum.UserInputType.Touch then
-		State.AimHolding = false
-		State.AimTarget = nil
-		State.AimRec = nil
-		clearAimCam()
-		State.AimManualUntil = 0
-		State.AimGraceUntil = 0
-		State.AimLastP = nil
+	if i.UserInputType ~= Enum.UserInputType.MouseButton1
+		and i.UserInputType ~= Enum.UserInputType.Touch then return end
+	if not State.AimHolding then return end
+	State.AimHolding = false
+	if not State.AimTouch then return end
+	clearAimCam()
+	State.AimManualUntil = 0
+	State.AimGraceUntil = 0
+	State.AimLastP = nil
 	State.AimLockP = nil
 	State.AimLockWP = nil
 	State.AimLockT = 0
-	end
+	State.AimYawBias = 0
 end)
 
 UIS.InputChanged:Connect(function(i)
 	if not State.Aim or aimSetLayer.Visible or State.AimHolding then return end
-	local d = 0
+	local signed = 0
+	local right = true
 	if i.UserInputType == Enum.UserInputType.MouseMovement then
 		local q = i.Delta
-		if q then d = math.abs(q.X) + math.abs(q.Y) end
+		if q then signed = q.X end
 	elseif i.UserInputType == Enum.UserInputType.Touch then
 		local q = i.Position
 		if q then
-			if lastAimTouch then d = (Vector2.new(q.X, q.Y) - lastAimTouch).Magnitude end
+			local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
+			right = (not vp) or q.X > vp.X * 0.5
+			if lastAimTouch then signed = q.X - lastAimTouch.X end
 			lastAimTouch = Vector2.new(q.X, q.Y)
 		end
 	else
 		return
 	end
-	if d > 12 then State.AimManualUntil = os.clock() + AIM_MANUAL_HOLD end
+	if not right then return end
+	State.AimYawBias = math.clamp(State.AimYawBias + signed * 0.0035, -0.9, 0.9)
+	if math.abs(signed) > 12 then State.AimManualUntil = os.clock() + AIM_MANUAL_HOLD end
 end)
 UIS.InputEnded:Connect(function(i)
 	if i.UserInputType == Enum.UserInputType.Touch then lastAimTouch = nil end
@@ -4672,7 +4681,30 @@ coverCache = {}
 coverBlock = 0
 lastAimTouch = nil
 
+function applyAimCameraMode(on)
+	local cam = workspace.CurrentCamera
+	if not cam then return end
+	if on then
+		if not State.AimScriptable then
+			State.AimPrevCamType = cam.CameraType
+			State.AimScriptable = true
+		end
+		if cam.CameraType ~= Enum.CameraType.Scriptable then
+			pcall(function() cam.CameraType = Enum.CameraType.Scriptable end)
+		end
+	else
+		if State.AimScriptable then
+			pcall(function()
+				cam.CameraType = State.AimPrevCamType or Enum.CameraType.Custom
+			end)
+			State.AimScriptable = false
+			State.AimPrevCamType = nil
+		end
+	end
+end
+
 function clearAimCam()
+	applyAimCameraMode(false)
 	State.AimCamCF = nil
 	State.AimCamDist = nil
 	State.AimCamLift = nil
@@ -4683,6 +4715,7 @@ function clearAimCam()
 	State.AimLockP = nil
 	State.AimLockWP = nil
 	State.AimLockT = 0
+	State.AimYawBias = 0
 	State.AimTarget = nil
 	State.AimRec = nil
 	coverCache = {}
@@ -4857,7 +4890,10 @@ function updateAim(dt)
 end
 
 RunService:BindToRenderStep("BackLockAimCam", Enum.RenderPriority.Camera.Value + 1, function(dt)
-	if not alive() then return end
+	if not alive() then
+		applyAimCameraMode(false)
+		return
+	end
 	if not State.Aim or aimSetLayer.Visible then
 		clearAimCam()
 		return
@@ -4869,12 +4905,7 @@ RunService:BindToRenderStep("BackLockAimCam", Enum.RenderPriority.Camera.Value +
 	local cam = workspace.CurrentCamera
 	local h = hrp()
 	if not cam or not h then return end
-	local wp = State.AimLockWP
-	if not wp then return end
 	local focus = h.Position + Vector3.new(0, 1.5, 0)
-	if State.AimWP == nil then State.AimWP = wp end
-	State.AimWP = State.AimWP:Lerp(wp, math.clamp(dt * 25, 0, 1))
-	local aim = State.AimWP
 	if State.AimFP == nil then
 		local rel = cam.CFrame.Position - focus
 		State.AimFP = rel.Magnitude < 1.2
@@ -4882,12 +4913,32 @@ RunService:BindToRenderStep("BackLockAimCam", Enum.RenderPriority.Camera.Value +
 		State.AimCamLift = math.clamp(rel.Y, 0, 6)
 		State.AimCamCF = cam.CFrame
 	end
-	local alpha = math.clamp((1 - Config.AimSmooth) * Config.AimSpeed * dt, 0.01, 1)
-	if State.AimManualUntil > os.clock() then alpha = alpha * 0.25 end
 	if State.AimFP then
-		local desired = CFrame.lookAt(cam.CFrame.Position, aim)
+		applyAimCameraMode(true)
+	else
+		applyAimCameraMode(false)
+	end
+	State.AimYawBias = State.AimYawBias * (1 - math.clamp(dt * 6, 0, 1))
+	local wp = State.AimLockWP
+	if not wp then
+		if State.AimCamCF then
+			if State.AimFP then
+				cam.CFrame = CFrame.new(focus) * State.AimCamCF.Rotation
+			else
+				cam.CFrame = State.AimCamCF
+			end
+		end
+		return
+	end
+	if State.AimWP == nil then State.AimWP = wp end
+	State.AimWP = State.AimWP:Lerp(wp, math.clamp(dt * 25, 0, 1))
+	local aim = State.AimWP
+	local alpha = math.clamp((1 - Config.AimSmooth) * Config.AimSpeed * dt, 0.01, 1)
+	if State.AimFP then
+		local desired = CFrame.lookAt(focus, aim)
 		local rot = (State.AimCamCF and State.AimCamCF.Rotation or cam.CFrame.Rotation):Lerp(desired.Rotation, alpha)
-		State.AimCamCF = CFrame.new(cam.CFrame.Position) * rot
+		rot = rot * CFrame.Angles(0, State.AimYawBias, 0)
+		State.AimCamCF = CFrame.new(focus) * rot
 		cam.CFrame = State.AimCamCF
 	else
 		local flat = Vector3.new(aim.X - focus.X, 0, aim.Z - focus.Z)
@@ -5030,6 +5081,7 @@ shutdownFeatures = function()
 	State.Aim = false
 	State.AimTouch = false
 	State.AimHolding = false
+	applyAimCameraMode(false)
 	State.AimTarget = nil
 	State.AimRec = nil
 	State.AimCamCF = nil
