@@ -151,6 +151,9 @@ State = {
 	AimCamCF     = nil,
 	AimCamDist   = nil,
 	AimCamLift   = nil,
+	AimLoseAt    = nil,
+	AimWP        = nil,
+	AimLastWP    = nil,
 	AimPart      = "body",
 	AimCurR      = 120,
 	Fly          = false,
@@ -568,7 +571,7 @@ end
 
 introBusy = false
 local XI_CONFIG = {
-	DIR = -1,
+	DIR = 1,
 	T_FADEIN = 0.40,
 	T_IN = 1.35,
 	T_SETTLE = 0.35,
@@ -2626,6 +2629,9 @@ bReset.MouseButton1Click:Connect(function()
 	State.AimCamCF = nil
 	State.AimCamDist = nil
 	State.AimCamLift = nil
+	State.AimLoseAt = nil
+	State.AimWP = nil
+	State.AimLastWP = nil
 	State.AimCurR = DEFAULTS.AimRadius
 	State.AimCover = false
 	State.AimLeak = false
@@ -2715,6 +2721,9 @@ tgAim = toggle(gAim, "开启辅瞄", false, function(v)
 	State.AimCamCF = nil
 	State.AimCamDist = nil
 	State.AimCamLift = nil
+	State.AimLoseAt = nil
+	State.AimWP = nil
+	State.AimLastWP = nil
 	State.AimCurR = Config.AimRadius
 	aimRing.Visible = v
 	crossHolder.Visible = v
@@ -3105,6 +3114,9 @@ UIS.InputEnded:Connect(function(i)
 		State.AimCamCF = nil
 		State.AimCamDist = nil
 		State.AimCamLift = nil
+		State.AimLoseAt = nil
+		State.AimWP = nil
+		State.AimLastWP = nil
 	end
 end)
 
@@ -4558,10 +4570,20 @@ function smoothRing(targetR, dt)
 	aimRing.Size = UDim2.new(0, State.AimCurR * 2, 0, State.AimCurR * 2)
 end
 
+AIM_GRACE = 0.45
+
+function clearAimCam()
+	State.AimCamCF = nil
+	State.AimCamDist = nil
+	State.AimCamLift = nil
+	State.AimWP = nil
+	State.AimLoseAt = nil
+	State.AimLastWP = nil
+end
+
 function updateAim(dt)
 	if not State.Aim or aimSetLayer.Visible then
-		State.AimCamCF = nil
-		State.AimCamDist = nil
+		clearAimCam()
 		return
 	end
 	local cam = workspace.CurrentCamera
@@ -4577,8 +4599,7 @@ function updateAim(dt)
 	if State.AimTouch and not State.AimHolding then
 		State.AimTarget = nil
 		State.AimRec = nil
-		State.AimCamCF = nil
-		State.AimCamDist = nil
+		clearAimCam()
 		smoothRing(maxR * (0.97 + 0.03 * math.sin(t * 4)), dt)
 		return
 	end
@@ -4610,46 +4631,64 @@ function updateAim(dt)
 		return ok and res == true
 	end
 
-	local function probe(p, sticky)
+	local function makeRec(p, sticky)
 		if not p or p == LP or p.Parent ~= Players or skipDraw(p) then return nil end
 		local c = p.Character
 		local tH = c and c:FindFirstChild("HumanoidRootPart")
 		if not tH then return nil end
 		local d3 = (tH.Position - h.Position).Magnitude
 		if d3 > Config.AimDist then return nil end
-		local myHead = h.Position + Vector3.new(0, 1.5, 0)
-		local wp = aimWorld(c, tH, myHead)
+		local wp = aimWorld(c, tH, h.Position + Vector3.new(0, 1.5, 0))
 		local sp, vis = cam:WorldToViewportPoint(wp)
-		if not vis or sp.Z <= 0 then return nil end
-		local d2 = math.sqrt((sp.X - cx) ^ 2 + (sp.Y - cy) ^ 2)
-		if not sticky and d2 > Config.AimRadius then return nil end
-		if covered(wp, c) then return nil end
-		return { p = p, c = c, tH = tH, wp = wp, d2 = d2, d3 = d3 }
+		local onScreen = vis and sp.Z > 0
+		local d2 = onScreen and math.sqrt((sp.X - cx) ^ 2 + (sp.Y - cy) ^ 2) or math.huge
+		local ok = onScreen
+		if ok and not sticky then ok = d2 <= Config.AimRadius end
+		if ok and State.AimCover then ok = not covered(wp, c) end
+		return { p = p, c = c, tH = tH, wp = wp, d2 = d2, d3 = d3, ok = ok }
 	end
 
-	local cur = probe(State.AimTarget, State.AimTarget ~= nil)
+	local cur = nil
+	if State.AimTarget then
+		local r = makeRec(State.AimTarget, true)
+		if r then
+			if r.ok then
+				State.AimLoseAt = nil
+			elseif State.AimLoseAt == nil then
+				State.AimLoseAt = t + AIM_GRACE
+			end
+			if State.AimLoseAt == nil or t < State.AimLoseAt then cur = r end
+		elseif State.AimRec then
+			if State.AimLoseAt == nil then State.AimLoseAt = t + AIM_GRACE end
+			if t < State.AimLoseAt then cur = State.AimRec end
+		end
+	end
+
 	if not cur then
 		State.AimTarget = nil
+		State.AimLoseAt = nil
 		local bestKey = math.huge
 		for _, p in ipairs(Players:GetPlayers()) do
-			local r = probe(p)
-			if r then
+			local r = makeRec(p, false)
+			if r and r.ok then
 				local key = State.AimMode == "near" and r.d3 or r.d2
 				if key < bestKey then
 					bestKey, cur = key, r
 				end
 			end
 		end
-		if cur then State.AimTarget = cur.p end
+		if cur then
+			State.AimTarget = cur.p
+			State.AimWP = nil
+		end
 	end
 	State.AimRec = cur
 
 	if cur then
+		State.AimLastWP = cur.wp
 		smoothRing(targetScreenRadius(cur, cam), dt)
 	else
-		State.AimCamCF = nil
-		State.AimCamDist = nil
-		State.AimCamLift = nil
+		clearAimCam()
 		smoothRing(maxR * (0.97 + 0.03 * math.sin(t * 4)), dt)
 	end
 end
@@ -4657,26 +4696,25 @@ end
 RunService:BindToRenderStep("BackLockAimCam", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	if not alive() then return end
 	if not State.Aim or aimSetLayer.Visible then
-		State.AimCamCF = nil
-		State.AimCamDist = nil
-		State.AimCamLift = nil
+		clearAimCam()
 		return
 	end
 	if State.AimTouch and not State.AimHolding then
-		State.AimCamCF = nil
-		State.AimCamDist = nil
+		clearAimCam()
 		return
 	end
 	local rec = State.AimRec
 	local cam = workspace.CurrentCamera
 	local h = hrp()
 	if not rec or not cam or not h then
-		State.AimCamCF = nil
-		State.AimCamDist = nil
+		clearAimCam()
 		return
 	end
 	local focus = h.Position + Vector3.new(0, 1.5, 0)
-	local wp = rec.wp or aimWorld(rec.c, rec.tH)
+	local raw = rec.wp or State.AimLastWP or rec.tH.Position
+	if State.AimWP == nil then State.AimWP = raw end
+	State.AimWP = State.AimWP:Lerp(raw, math.clamp(dt * 22, 0, 1))
+	local wp = State.AimWP
 	if State.AimCamDist == nil then
 		local rel = cam.CFrame.Position - focus
 		State.AimCamDist = math.clamp(Vector3.new(rel.X, 0, rel.Z).Magnitude, 0.6, 30)
@@ -4826,6 +4864,9 @@ shutdownFeatures = function()
 	State.AimCamCF = nil
 	State.AimCamDist = nil
 	State.AimCamLift = nil
+	State.AimLoseAt = nil
+	State.AimWP = nil
+	State.AimLastWP = nil
 	State.AimCurR = Config.AimRadius
 	State.AimCover = false
 	State.AimLeak = false
